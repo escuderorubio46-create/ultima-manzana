@@ -1,0 +1,87 @@
+import { SPAWN_DECK, ZOMBIES, THRESHOLDS, DANGER, DIFFICULTY, SURVIVORS } from './content.js';
+import { getSurvivor } from './state.js';
+import { addLog, label, gainXp } from './survivor.js';
+import { startActivation, runZombiePhase } from './zombies.js';
+
+export { gainXp };
+
+export function dangerLevel(state) {
+  const xp = Math.max(...state.survivors.map(v => v.xp));
+  return [...DANGER].reverse().find(level => xp >= THRESHOLDS[level]);
+}
+
+function place(state, type, count, zone) {
+  const left = ZOMBIES[type].reserve - state.zombies.filter(z => z.type === type).length;
+  const ids = [];
+  for (let i = 0; i < Math.min(count, left); i++) {
+    const id = `z${++state.nextId}`;
+    state.zombies.push({ id, type, zone });
+    ids.push(id);
+  }
+  return { ids, short: count > left };
+}
+
+const allOf = (state, type) => state.zombies.filter(z => z.type === type).map(z => z.id);
+
+function drawOne(state, zone, rng) {
+  const d = state.decks;
+  if (!d.spawn.length) d.spawn = rng.shuffle(d.spawnDiscard.splice(0));
+  const cardId = d.spawn.pop();
+  if (cardId === undefined) return; // los invitados no conocen la baraja
+  d.spawnDiscard.push(cardId);
+  const card = SPAWN_DECK[cardId];
+  const level = dangerLevel(state);
+  const name = ZOMBIES[card.type].name;
+  const skip = card.kind === 'colossus' && level === 'blue' && !DIFFICULTY[state.difficulty].blueColossus;
+  if (card.kind === 'none' || skip) return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
+  if (card.kind === 'extra') {
+    if (level === 'blue') return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
+    addLog(state, 'Aparición', `Activación extra de ${name}.`);
+    startActivation(state, allOf(state, card.type));
+    if (card.type === 'runner') startActivation(state, allOf(state, card.type));
+    return;
+  }
+  const count = card.n[level];
+  if (!count) return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
+  const { ids, short } = place(state, card.type, count, zone);
+  addLog(state, 'Aparición', `${label(zone)}: ${ids.length} ${name}(es)${card.kind === 'rush' ? ', ¡atacan ya!' : '.'}`);
+  if (card.kind === 'rush') startActivation(state, ids);
+  if (short) startActivation(state, allOf(state, card.type));
+}
+
+export function continueSpawn(state, rng) {
+  while (!state.pending && !state.result) {
+    runZombiePhase(state);
+    if (state.pending || !state.spawnQueue.length) return;
+    drawOne(state, state.spawnQueue.shift(), rng);
+  }
+}
+
+export function queueStreetSpawns(state) {
+  state.spawnQueue.push(...Object.values(state.board.zones).filter(z => z.spawn && (!z.color || state.activeColors.includes(z.color)))
+    .sort((a, b) => a.spawn - b.spawn).map(z => z.id));
+}
+
+export function runSpawn(state, rng) {
+  queueStreetSpawns(state);
+  continueSpawn(state, rng);
+}
+
+export function spawnBuilding(state, room, rng) {
+  state.spawnQueue.push(...Object.values(state.board.zones).filter(z => (z.building || z.room) === room && z.dark).map(z => z.id));
+  continueSpawn(state, rng);
+}
+
+export function skillOptions(state, { survivorId, level }) {
+  const owned = getSurvivor(state, survivorId).skills;
+  return SURVIVORS.find(d => d.id === survivorId)[level].filter(k => !owned.includes(k));
+}
+
+export function chooseSkill(state, choice) {
+  const next = state.skillQueue[0];
+  if (!next || !skillOptions(state, next).includes(choice)) return false;
+  getSurvivor(state, next.survivorId).skills.push(choice);
+  state.skillQueue.shift();
+  state.pending = null;
+  return true;
+}

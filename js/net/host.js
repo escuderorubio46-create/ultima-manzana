@@ -1,0 +1,150 @@
+import { createState } from '../engine/state.js';
+import { generateBoard } from '../engine/map.js';
+import { createRng } from '../engine/rng.js';
+import { applyAction, reassign } from '../engine/game.js';
+
+export const PREFIX = 'ultima-manzana-';
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+
+export function createHost({ name, ...options }) {
+  const room = { code: newCode(), players: [{ id: 'p1', name: clean(name) || 'Anfitrión', connected: true }], state: null };
+  return serve({ ...options, room });
+}
+
+export function resumeHost({ code, storage, ...options }) {
+  const raw = storage.getItem(`um-${code}`);
+  if (!raw) throw new Error('No hay ninguna partida guardada con ese código.');
+  const room = JSON.parse(raw);
+  // Antes de empezar, los ausentes no ocupan sitio.
+  if (!room.state) room.players = room.players.slice(0, 1);
+  room.players.forEach((p, i) => { p.connected = i === 0; });
+  return serve({ ...options, storage, room });
+}
+
+const clean = name => typeof name === 'string' ? name.trim().slice(0, 20) : '';
+
+function serve({ peerFactory, storage, room, onState, onError = () => {}, probeMs = 3000 }) {
+  const connections = new Map();
+  const heard = new WeakMap();
+  const probing = new Set();
+  const view = you => ({ code: room.code, you, players: room.players, state: room.state });
+  // La semilla y el orden de las barajas solo los tiene el anfitrión.
+  const redacted = you => ({ ...view(you), state: room.state && { ...room.state, decks: { ...room.state.decks, seed: 0, spawn: [], equipment: [] } } });
+
+  function publish() {
+    if (room.state) for (const p of room.state.players) p.connected = room.players.find(x => x.id === p.id).connected;
+    for (const [id, conn] of connections) conn.send({ t: 'state', ...redacted(id) });
+    onState(view('p1'));
+    try { storage.setItem(`um-${room.code}`, JSON.stringify(room)); }
+    catch { onError('No se ha podido guardar la partida en este navegador.'); }
+  }
+
+  const reject = (conn, message) => conn.send({ t: 'error', message, fatal: true });
+
+  function seat(conn, player) {
+    player.connected = true;
+    connections.set(player.id, conn);
+    conn.playerId = player.id;
+    publish();
+  }
+
+  function join(conn, rawName) {
+    const name = clean(rawName);
+    if (!name) return reject(conn, 'Escribe un nombre.');
+    let player = room.players.find(p => p.name.toLowerCase() === name.toLowerCase());
+    if (player?.connected) {
+      const old = connections.get(player.id);
+      if (!old) return reject(conn, 'Ese nombre ya está en la sala.');
+      // Se comprueba que la conexión anterior siga viva antes de rechazar.
+      if (probing.has(player.id)) return reject(conn, 'Ese nombre ya está en la sala.');
+      probing.add(player.id);
+      conn.joining = true;
+      const before = heard.get(old) || 0;
+      old.send({ t: 'ping' });
+      setTimeout(() => {
+        probing.delete(player.id);
+        conn.joining = false;
+        if (conn.closed) return;
+        // La sala puede haber cambiado mientras se comprobaba.
+        if (connections.get(player.id) !== old) return join(conn, name);
+        if ((heard.get(old) || 0) > before) return reject(conn, 'Ese nombre ya está en la sala.');
+        connections.delete(player.id);
+        old.close?.();
+        seat(conn, player);
+      }, probeMs);
+      return;
+    }
+    if (!player) {
+      if (room.state) return reject(conn, 'La partida ya ha empezado.');
+      if (room.players.length >= 6) return reject(conn, 'La sala está llena.');
+      const n = Math.max(...room.players.map(p => Number(p.id.slice(1)))) + 1;
+      player = { id: `p${n}`, name, connected: true };
+      room.players.push(player);
+    }
+    seat(conn, player);
+  }
+
+  function act(playerId, action) {
+    if (!room.state) return { ok: false, error: 'La partida no ha empezado.' };
+    const result = applyAction(room.state, playerId, action);
+    if (result.ok) publish();
+    return result;
+  }
+
+  function accept(conn) {
+    conn.on('data', msg => {
+      heard.set(conn, (heard.get(conn) || 0) + 1);
+      // Puede haber sido sustituida por una reconexión.
+      const playerId = conn.playerId && connections.get(conn.playerId) === conn ? conn.playerId : null;
+      if (msg?.t === 'join' && !conn.playerId && !conn.joining) join(conn, msg.name);
+      else if (msg?.t === 'action' && playerId && msg.action) {
+        const result = act(playerId, msg.action);
+        if (!result.ok) conn.send({ t: 'error', message: result.error });
+      }
+    });
+    conn.on('close', () => {
+      conn.closed = true;
+      const { playerId } = conn;
+      if (!playerId || connections.get(playerId) !== conn) return;
+      connections.delete(playerId);
+      if (room.state) room.players.find(p => p.id === playerId).connected = false;
+      else room.players = room.players.filter(p => p.id !== playerId);
+      publish();
+    });
+  }
+
+  function open() {
+    const peer = peerFactory(PREFIX + room.code);
+    peer.on('connection', accept);
+    peer.on('disconnected', () => peer.reconnect?.());
+    peer.on('error', e => {
+      // Tras recargar, el servidor puede tardar en liberar el código.
+      if (e.type === 'unavailable-id') {
+        peer.destroy?.();
+        onError('El código aún está ocupado; reintentando la conexión…');
+        setTimeout(open, probeMs);
+      } else onError(`Problema de conexión: ${e.type || e.message || e}`);
+    });
+  }
+  open();
+  publish();
+
+  return {
+    code: room.code,
+    act: action => act('p1', action),
+    start({ difficulty, mission, seed = Math.floor(Math.random() * 2 ** 31) }) {
+      if (room.players.length < 4) return { ok: false, error: 'Hacen falta al menos 4 jugadores.' };
+      const board = generateBoard(difficulty, mission, createRng({ seed }));
+      room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board });
+      publish();
+      return { ok: true };
+    },
+    reassign(survivorId, playerId) {
+      if (!room.state) return { ok: false, error: 'No se puede reasignar.' };
+      const result = reassign(room.state, survivorId, playerId);
+      if (result.ok) publish();
+      return result;
+    },
+  };
+}
