@@ -1,19 +1,24 @@
 // Lo que acaba de pasar, encima del tablero: dados, turno, zombis y final de partida.
 import { h } from './dom.js';
-import { SURVIVORS, MISSIONS, SIDE, CAMPAIGN, WEAPONS, ITEMS, ZOMBIES, SPAWN_DECK, ABOMINATIONS, cardName, maxWounds } from '../engine/content.js';
+import { SURVIVORS, MISSIONS, SIDE, CAMPAIGN, WEAPONS, ITEMS, ZOMBIES, SPAWN_DECK, ABOMINATIONS, THRESHOLDS, cardName, maxWounds } from '../engine/content.js';
 import { label } from '../engine/survivor.js';
 import { icon } from './art.js';
-import { playerStats } from './recap.js';
+import { survivorStats } from './recap.js';
 
 const nameOf = id => SURVIVORS.find(d => d.id === id).name;
 
 export function news(prev, next, you) {
-  if (!prev) return { roll: null, turn: false, hurt: [], horde: [], cards: [] };
+  if (!prev) return { roll: null, turn: false, hurt: [], horde: [], cards: [], levels: [] };
   const mine = st => !st.result && st.players[st.turn]?.id === you;
   return {
     roll: next.lastRoll && next.lastRoll.seq !== prev.lastRoll?.seq ? next.lastRoll : null,
     turn: mine(next) && (!mine(prev) || prev.round !== next.round),
     cards: (next.shown || []).filter(c => c.n > (prev.shown?.at(-1)?.n || 0)).map(c => c.who ? { ...c, who: nameOf(c.who) } : c),
+    levels: next.survivors.flatMap(s => {
+      const was = prev.survivors.find(p => p.id === s.id)?.xp ?? s.xp;
+      const hit = [['red', 'habilidad roja'], ['orange', 'habilidad naranja'], ['yellow', '+1 acción']].find(([k]) => was < THRESHOLDS[k] && s.xp >= THRESHOLDS[k]);
+      return hit ? [`¡${nameOf(s.id)} sube de nivel! ${hit[1]}`] : [];
+    }),
     hurt: next.survivors.filter(s => s.wounds > (prev.survivors.find(p => p.id === s.id)?.wounds ?? s.wounds)).map(s => nameOf(s.id)),
     horde: next.log.slice(prev.log.length)
       .filter(e => ['Zombis', 'Aparición'].includes(e.who) && !e.text.includes('no sale nada')).map(e => e.text),
@@ -118,6 +123,10 @@ function cards(list) {
 export function show(n, playerName) {
   if (n.cards?.length) flash(cards(n.cards), 6500);
   if (n.roll) { flash(dice(n.roll), 3800); play('dice'); }
+  if (n.levels?.length) {
+    flash(h('div', { class: 'fx-nivel' }, n.levels.map(t => h('div', {}, t))), 3500);
+    play('turn');
+  }
   if (n.horde.length) {
     flash(h('div', { class: 'fx-horde' }, h('h3', {}, 'Los zombis'), n.horde.slice(-6).map(t => h('div', {}, t))), 5500);
     play('horde');
@@ -130,7 +139,8 @@ export function show(n, playerName) {
   document.title = n.turn ? '● Te toca — Última Manzana' : document.title;
 }
 
-export function endScreen(state, { onLobby, onClose, onNext, storage }) {
+export function endScreen(state, { onLobby, onClose, onNext, onExit, storage }) {
+  const rows = survivorStats(state);
   const won = state.result === 'won';
   const chapter = state.campaign?.chapter, more = state.campaign && (!won || chapter + 1 < CAMPAIGN.length);
   const best = storage && records(storage).find(r => r.mission === state.mission && r.difficulty === state.difficulty);
@@ -138,14 +148,18 @@ export function endScreen(state, { onLobby, onClose, onNext, storage }) {
     h('h1', {}, won ? 'Victoria' : 'Derrota'),
     h('p', {}, won ? `Misión cumplida en ${state.round} rondas.` : `Ha caído ${state.survivors.filter(s => s.wounds >= maxWounds(s.id)).map(s => nameOf(s.id)).join(' y ') || 'un superviviente'} en la ronda ${state.round}.`),
     state.campaign ? h('p', {}, `Campaña, capítulo ${chapter + 1} de ${CAMPAIGN.length}${won && !more ? ': ¡completada!' : ''}`) : null,
+    // Cifras de la partida entera.
+    h('div', { class: 'totales' }, [[state.round, 'rondas'], [state.kills, 'zombis caídos'], [rows.reduce((n, r) => n + r.boxes, 0), 'objetivos cogidos'], [rows.reduce((n, r) => n + r.friendly, 0), 'fuego amigo']]
+      .map(([n, t]) => h('span', {}, h('b', {}, String(n)), h('small', {}, t)))),
     h('table', { class: 'marcador' },
-      h('tr', {}, ['Jugador', 'Bajas', 'Cajas', 'Búsquedas', 'Heridas'].map(t => h('th', {}, t))),
-      playerStats(state).map(r => h('tr', {}, h('td', {}, h('b', {}, r.name), h('small', {}, r.survivors.map(nameOf).join(', '))),
-        [r.kills, r.boxes, r.searches, r.wounds].map(v => h('td', {}, String(v)))))),
+      h('tr', {}, ['Superviviente', 'Bajas', 'Puntos', 'Objetivos', 'Búsquedas', 'Heridas', 'Fuego amigo'].map(t => h('th', {}, t))),
+      rows.map(r => h('tr', {}, h('td', {}, icon(r.id, 34), h('span', {}, h('b', {}, nameOf(r.id)), h('small', {}, r.player))),
+        [r.kills, r.xp, r.boxes, r.searches, r.wounds, r.friendly].map(v => h('td', {}, String(v)))))),
     titles(state.stats || {}).map(t => h('p', { class: 'title-award' }, t)),
     state.side ? h('p', {}, `Objetivo secundario ${state.side.done ? 'cumplido' : 'sin cumplir'}: ${SIDE[state.side.key]}`) : null,
     best ? h('p', {}, `Récord de ${MISSIONS[state.mission].name}: ${best.rounds} rondas`) : null,
     more && onNext ? h('button', { onclick: onNext }, won ? 'Siguiente capítulo' : 'Repetir capítulo') : null,
     onLobby ? h('button', { onclick: onLobby }, 'Volver a la sala') : h('p', {}, 'El anfitrión puede volver a la sala.'),
-    h('button', { class: 'quiet', onclick: onClose }, 'Ver el tablero')));
+    h('div', { class: 'botones' }, h('button', { class: 'quiet', onclick: onClose }, 'Ver el tablero'),
+      h('button', { class: 'quiet', onclick: onExit }, 'Salir al menú principal'))));
 }

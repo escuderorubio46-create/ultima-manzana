@@ -9,12 +9,13 @@ export function zombieRecap(log) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-export function playerStats(state) {
-  return state.players.map(p => {
-    const mine = state.survivors.filter(s => s.ownerId === p.id);
-    const sum = key => mine.reduce((n, s) => n + (state.stats?.[s.id]?.[key] || 0), 0);
-    return { id: p.id, name: p.name, survivors: mine.map(s => s.id), kills: sum('kills'), boxes: sum('boxes'), searches: sum('searches'), wounds: sum('wounds') };
-  }).filter(r => r.survivors.length);
+// Lo que hizo cada superviviente, del más matón al menos.
+export function survivorStats(state) {
+  return state.survivors.map(s => {
+    const tally = key => state.stats?.[s.id]?.[key] || 0;
+    return { id: s.id, player: state.players.find(p => p.id === s.ownerId)?.name || '', xp: s.xp, wounds: s.wounds,
+      kills: tally('kills'), friendly: tally('friendly'), boxes: tally('boxes'), searches: tally('searches') };
+  }).sort((a, b) => b.kills - a.kills || b.xp - a.xp);
 }
 
 export function inviteLink(href, code) {

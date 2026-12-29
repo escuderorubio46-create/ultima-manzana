@@ -34,7 +34,7 @@ const hearts = s => {
 const maxActions = s => 3 + s.skills.filter(k => k === 'action').length;
 
 // Cabecera: ronda, objetivo, peligro, turno y ayudas.
-export function renderTop(view, ui, { setUi, replay }) {
+export function renderTop(view, ui, { setUi, replay, summary, leave }) {
   const { state, you } = view;
   const current = state.players[state.turn];
   const level = dangerLevel(state);
@@ -68,6 +68,8 @@ export function renderTop(view, ui, { setUi, replay }) {
       state.replay?.steps.length ? h('button', { class: 'repetir', title: 'Ver paso a paso lo que hicieron los zombis', onclick: () => replay(0) }, 'Repetir turno') : null,
       h('button', { class: 'mute', title: muted() ? 'Activar sonido' : 'Silenciar', onclick: () => { toggleMute(); setUi({}); } }, muted() ? 'Sin sonido' : 'Sonido'),
       guideButton({ title: 'Armas, objetos y zombis' }),
+      state.result ? h('button', { onclick: summary }, 'Resumen') : null,
+      h('button', { class: 'salir', title: 'Volver a la pantalla de inicio', onclick: leave }, 'Salir al menú'),
       drawer('help', 'ayuda', 'Ajustes',
         settings(setUi),
         h('div', { class: 'legend' }, [...Object.entries(ZOMBIES).map(([k, z]) => [k, z.name]), ['spawn', 'salen zombis'], ['noise', 'ruido'], ['start', 'inicio'], ['exit', 'salida'],
@@ -316,7 +318,8 @@ export function renderCards(view, ui, { setUi, reassign }) {
     return h('div', { class: cls, 'data-turno': i + 1, style: `--c:${COLORS[s.id]}`, title: `${d.name}, ${d.job}: ${s.skills.map(k => SKILLS[k]).join(', ')}`,
       onclick: s.ownerId === you || moving === s.id ? () => setUi({ selected: s.id, mode: null }) : null },
       icon(s.id, 52),
-      h('div', {}, h('b', {}, d.name), h('div', { class: 'quien' }, h('small', {}, away ? `${owner.name} (caído)` : owner.name), h('em', { class: `pts ${['red', 'orange', 'yellow'].find(k => s.xp >= THRESHOLDS[k]) || 'blue'}`, title: 'Puntos de este personaje' }, `${s.xp} pts`)), hearts(s),
+      h('div', {}, h('b', {}, d.name), h('div', { class: 'quien' }, h('small', {}, away ? `${owner.name} (caído)` : owner.name), h('em', { class: `pts ${['red', 'orange', 'yellow'].find(k => s.xp >= THRESHOLDS[k]) || 'blue'}`, title: 'Puntos de este personaje' }, `${s.xp} pts`)), h('div', { class: 'vida' }, hearts(s), !s.done && state.phase === 'players' && !state.result
+          ? h('span', { class: 'quedan', title: `${s.actionsLeft} acciones por gastar` }, Array.from({ length: s.actionsLeft }, () => h('i', {}))) : null),
         companionsOf(state, s.id).length ? h('small', {}, `Con ${companionsOf(state, s.id).map(c => def(c.id).name).join(' y ')}`) : null,
         h('div', { class: 'gear' }, [...s.hands, ...s.backpack].map((c, i) => h('span', { class: i < s.hands.length ? 'slot hand' : 'slot', title: cardName(c.key) }, icon(c.key, 18))))),
       moving === s.id ? h('div', { class: 'armas' }, s.hands.map(c => {

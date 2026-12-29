@@ -267,8 +267,14 @@ export function gainXp(state, id, amount) {
   const before = s.xp;
   s.xp += amount;
   const crossed = level => before < THRESHOLDS[level] && s.xp >= THRESHOLDS[level];
-  if (crossed('yellow')) { s.skills.push('action'); s.actionsLeft++; }
-  for (const level of ['orange', 'red']) if (crossed(level)) state.skillQueue.push({ survivorId: id, level });
+  const name = SURVIVORS.find(d => d.id === id).name;
+  const up = text => addLog(state, 'Nivel', `${name} llega a ${text}.`);
+  if (crossed('yellow')) { s.skills.push('action'); s.actionsLeft++; up(`${THRESHOLDS.yellow} puntos: gana 1 acción`); }
+  for (const [level, colour] of [['orange', 'naranja'], ['red', 'rojo']]) {
+    if (!crossed(level)) continue;
+    state.skillQueue.push({ survivorId: id, level });
+    up(`${THRESHOLDS[level]} puntos: elige habilidad ${colour}`);
+  }
   if (!state.options?.ultrared) return;
   // Pasado el rojo el marcador vuelve a empezar: naranja y rojo dan otra habilidad.
   for (let lap = 1; lap * THRESHOLDS.red < s.xp; lap++) {

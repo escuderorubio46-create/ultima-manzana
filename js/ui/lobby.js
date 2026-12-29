@@ -26,7 +26,7 @@ export function renderEntry(root, { create, join, resume }) {
 
 const chosen = { difficulty: 'easy', mission: 'salida', campaign: false, cards: 'all', ultrared: false, fest: false, dark: false, extras: true, colossi: Object.keys(ABOMINATIONS) };
 
-export function renderLobby(root, view, { start, pick, fill }) {
+export function renderLobby(root, view, { start, pick, fill, leave }) {
   const host = view.you === 'p1';
   const team = Object.keys(view.picks);
   const nameOf = id => view.players.find(p => p.id === id)?.name || '';
@@ -85,6 +85,7 @@ export function renderLobby(root, view, { start, pick, fill }) {
     } }, 'Copiar enlace de invitación'),
     h('ul', {}, view.players.map(p => h('li', {}, p.name + (p.id === view.you ? ' (tú)' : '')))),
     guideButton({ class: 'quiet' }),
+    h('button', { class: 'quiet', onclick: leave }, 'Salir al menú principal'),
   ];
   const choosing = h('div', { class: 'eleccion' }, teamTitle, help, summary, h('div', { class: 'team' }, picks),
     host ? [complete ? null : h('button', { class: 'quiet', onclick: () => fill() }, 'Repartir al azar lo que falta'), startButton]

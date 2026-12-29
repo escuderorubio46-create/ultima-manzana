@@ -67,6 +67,16 @@ function send(action) {
 }
 const setUi = changes => { Object.assign(ui, changes); render(); };
 
+// Recargar cierra las conexiones; la partida del anfitrión queda guardada para retomarla.
+function leave() {
+  const hosting = view?.you === 'p1' && view.players.length > 1;
+  const playing = view?.state && !view.state.result;
+  const ask = hosting ? 'Eres el anfitrión: si sales, los demás se quedan sin partida hasta que la retomes. ¿Salir?'
+    : playing ? '¿Salir al menú principal? Podrás volver a entrar.' : null;
+  if (ask && !confirm(ask)) return;
+  location.assign(location.pathname + (local ? '?local=1' : ''));
+}
+
 function download() {
   const text = view.state.log.map(e => `Ronda ${e.round} | ${e.who}: ${e.text}`).join('\n');
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: 'ultima-manzana-registro.txt' });
@@ -105,7 +115,7 @@ function render() {
   if (!state) {
     document.querySelector('.fx-end')?.remove();
     return renderLobby(root, view, { start: config => { const r = session.start(config); if (!r.ok) warn(r.error); },
-      pick: id => session.pick(id), fill: () => session.fill() });
+      pick: id => session.pick(id), fill: () => session.fill(), leave });
   }
   const pickedNow = pickSelected(state, you, ui);
   if (pickedNow.changed) ui.mode = null;
@@ -133,7 +143,7 @@ function render() {
   renderBoard(map, state, new Set(targets.zones), pick, { intent, marks, onMark: zone => session.mark(zone) });
   const log = renderLog(state, download);
   root.replaceChildren(h('div', { class: 'game mesa' },
-    h('header', { class: 'hud-top' }, renderTop(view, ui, { setUi, replay })),
+    h('header', { class: 'hud-top' }, renderTop(view, ui, { setUi, replay, leave, summary: () => { closedEnd = false; render(); } })),
     h('div', { class: 'rail' }, renderCards(view, ui, { setUi, reassign: (s, p) => session.reassign(s, p) })),
     h('div', { class: 'tablero' }, map, step ? replayBar(state.replay.steps, step) : null),
     h('aside', { class: 'sheet' }, h('div', { class: 'sheet-scroll' }, renderSide(view, ui, { send, setUi, suggest: o => session.suggest(o) })), log),
@@ -148,9 +158,9 @@ function render() {
   document.querySelector('.fx-end')?.remove();
   const game = `${view.code}-${state.decks.spawnDiscard.length}-${state.round}-${state.mission}`;
   if (state.result && recorded !== game) { recorded = game; saveRecord(storage, state); }
-  if (state.result && !closedEnd) document.body.appendChild(endScreen(state, { storage,
-    onNext: session.nextChapter ? () => { const r = session.nextChapter(); if (!r.ok) warn(r.error); } : null,
-    onLobby: session.lobby ? () => session.lobby() : null, onClose: () => { closedEnd = true; render(); } }));
+  if (state.result && !closedEnd) document.body.appendChild(endScreen(state, { storage, onExit: leave,
+    onNext: session?.nextChapter ? () => { const r = session.nextChapter(); if (!r.ok) warn(r.error); } : null,
+    onLobby: session?.lobby ? () => session.lobby() : null, onClose: () => { closedEnd = true; render(); } }));
   if (!state.result && state.players[state.turn].id !== you) document.title = 'Última Manzana';
 }
 
