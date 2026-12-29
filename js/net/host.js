@@ -28,6 +28,8 @@ const clean = name => typeof name === 'string' ? name.trim().slice(0, 20) : '';
 
 function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark = () => {}, probeMs = 3000 }) {
   const marked = new Map();
+  const suggested = new Map();
+  const watching = new Map();
   const connections = new Map();
   const heard = new WeakMap();
   const probing = new Set();
@@ -36,8 +38,8 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
   const redacted = you => ({ ...view(you), state: room.state && { ...room.state, decks: { ...room.state.decks, seed: 0, spawn: [], equipment: [], epic: [] } } });
 
   function publish() {
-    if (room.state) for (const p of room.state.players) p.connected = room.players.find(x => x.id === p.id).connected;
-    for (const [id, conn] of connections) conn.send({ t: 'state', ...redacted(id) });
+    if (room.state) for (const p of room.state.players) p.connected = Boolean(room.players.find(x => x.id === p.id)?.connected);
+    for (const [id, conn] of [...connections, ...watching]) conn.send({ t: 'state', ...redacted(id) });
     // Se guarda antes de pintar: un fallo de la interfaz no debe perder la jugada.
     try { storage.setItem(`um-${room.code}`, JSON.stringify(room)); }
     catch { onError('No se ha podido guardar la partida en este navegador.'); }
@@ -51,6 +53,17 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
     connections.set(player.id, conn);
     conn.playerId = player.id;
     publish();
+  }
+
+  let watchers = 0;
+  function watch(conn) {
+    if (watching.size >= 6) return reject(conn, 'La sala está llena.');
+    const id = `s${++watchers}`;
+    // Quien mira no puede volver a pedir sitio por esta conexión.
+    conn.watcher = true;
+    watching.set(id, conn);
+    conn.on('close', () => watching.delete(id));
+    conn.send({ t: 'state', ...redacted(id) });
   }
 
   function join(conn, rawName) {
@@ -80,10 +93,11 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       return;
     }
     if (!player) {
-      if (room.state) return reject(conn, 'La partida ya ha empezado.');
-      if (room.players.length >= 6) return reject(conn, 'La sala está llena.');
+      // Con la partida en marcha y la mesa llena, se puede mirar.
+      if (room.players.length >= 6) return room.state ? watch(conn) : reject(conn, 'La sala está llena.');
       const n = Math.max(...room.players.map(p => Number(p.id.slice(1)))) + 1;
       player = { id: `p${n}`, name, connected: true };
+      // Si la partida ya está en marcha, no juega hasta que el anfitrión le pase un superviviente.
       room.players.push(player);
     }
     seat(conn, player);
@@ -106,13 +120,24 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
     onMark(note);
   }
 
+  // Lo que opina cada uno sobre una decisión de grupo. No obliga a nada.
+  function suggest(playerId, option) {
+    const player = room.state?.players.find(p => p.id === playerId);
+    if (!player || !room.state.pending?.options.includes(option) || Date.now() - (suggested.get(playerId) || 0) < 1000) return;
+    suggested.set(playerId, Date.now());
+    const note = { option, name: player.name };
+    for (const conn of [...connections.values(), ...watching.values()]) conn.send({ t: 'mark', ...note });
+    onMark(note);
+  }
+
   function accept(conn) {
     conn.on('data', msg => {
       heard.set(conn, (heard.get(conn) || 0) + 1);
       // Puede haber sido sustituida por una reconexión.
       const playerId = conn.playerId && connections.get(conn.playerId) === conn ? conn.playerId : null;
-      if (msg?.t === 'join' && !conn.playerId && !conn.joining) join(conn, msg.name);
+      if (msg?.t === 'join' && !conn.playerId && !conn.joining && !conn.watcher) join(conn, msg.name);
       else if (msg?.t === 'mark' && playerId && typeof msg.zone === 'string') mark(playerId, msg.zone);
+      else if (msg?.t === 'suggest' && playerId) suggest(playerId, msg.option);
       else if (msg?.t === 'action' && playerId && msg.action) {
         const result = act(playerId, msg.action);
         if (!result.ok) conn.send({ t: 'error', message: result.error });
@@ -150,6 +175,7 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
     act: action => act('p1', action),
     lobby() { room.state = null; publish(); },
     mark: zone => mark('p1', zone),
+    suggest: option => suggest('p1', option),
     nextChapter() {
       const s = room.state;
       const next = s?.campaign && s.result && nextChapter(s, Math.floor(Math.random() * 2 ** 31));
@@ -168,6 +194,8 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
     },
     reassign(survivorId, playerId) {
       if (!room.state) return { ok: false, error: 'No se puede reasignar.' };
+      const newcomer = room.players.find(p => p.id === playerId);
+      if (newcomer && !room.state.players.some(p => p.id === playerId)) room.state.players.push({ ...newcomer });
       const result = reassign(room.state, survivorId, playerId);
       if (result.ok) publish();
       return result;

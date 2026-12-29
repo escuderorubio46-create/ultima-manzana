@@ -155,6 +155,9 @@ export const MISSIONS = {
   limpieza: { name: 'Limpieza', goal: 'Cerrad todas las entradas de zombis: 1 acción en la zona, sin zombis en ella.', objective: null, count: 0, neutralize: true },
   arsenal: { name: 'Arsenal', goal: 'Abrid 4 cajas de armas y llevad a todos a la salida.', objective: null, count: 4, crates: 4, escape: true },
   leyenda: { name: 'Leyenda', goal: 'Llevad a un superviviente hasta el nivel rojo (43 puntos).', objective: null, count: 0 },
+  barricadas: { name: 'Barricadas', goal: 'Coged las herramientas y tapiad las puertas rotas del refugio, sin zombis dentro.', objective: 'tools', count: 2, barricade: true },
+  corte: { name: 'Cortar la calle', goal: 'Aparcad dos coches en la zona marcada y dejadla sin zombis.', objective: null, count: 0, cars: true },
+  alarma: { name: 'Alarma', goal: 'Coged las 3 cajas. Perdéis si un zombi se activa junto a la alarma.', objective: 'part', count: 3, alarm: true },
   aguantar: { name: 'Aguantar', goal: 'Llevad a un superviviente hasta el nivel naranja (19 puntos).', objective: null, count: 0 },
 };
 

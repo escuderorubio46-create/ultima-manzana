@@ -16,7 +16,7 @@ export function visibleZones(board, fromId, home = false) {
         for (let range = 2; home; range++) {
           const next = board.zones[`${current.x + dx},${current.y + dy}`];
           if (!next || next.kind !== 'building' || !passable(current.id).includes(next.id)) break;
-          seen.set(next.id, range);
+          add(next, range);
           current = next;
         }
         continue;

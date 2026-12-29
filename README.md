@@ -53,3 +53,9 @@ Hace falta `vendor/peerjs.min.js` (biblioteca PeerJS). Después se sube la carpe
 - En la sala: cartas de zombis suaves, duras o todas; zonas oscuras; Ultrarrojo; festival de colosos.
 - En Rescate los vecinos se convierten en acompañantes: siguen a su líder, le dan su habilidad azul, hacen ruido, ocupan sitio en el coche y se pasan con un intercambio.
 - 46 habilidades; al pasar el ratón por una se explica qué hace.
+- Misiones Barricadas (tapiar las puertas del refugio), Cortar la calle (aparcar dos coches en la zona marcada) y Alarma (hace ruido y no pueden alcanzarla).
+- En la sala se eligen qué colosos pueden salir.
+- En las decisiones de grupo (heridas, rezagados, fuego amigo) los demás pueden sugerir.
+- Cada arma muestra dados, acierto, media y daño antes de atacar.
+- Atajos: M mover, A atacar, B buscar, P puerta, espacio terminar, Esc cancelar.
+- Quien llega con la partida empezada no juega hasta que el anfitrión le pasa un superviviente; con seis jugadores, mira.

@@ -1,6 +1,6 @@
 import { h } from './dom.js';
 import { icon } from './art.js';
-import { DIFFICULTY, MISSIONS, SURVIVORS, TEAM_SIZE, SKILLS } from '../engine/content.js';
+import { DIFFICULTY, MISSIONS, SURVIVORS, TEAM_SIZE, SKILLS, ABOMINATIONS } from '../engine/content.js';
 
 export function renderEntry(root, { create, join, resume }) {
   const name = h('input', { placeholder: 'Tu nombre', maxlength: 20, value: localStorage.getItem('um-name') || '' });
@@ -19,7 +19,7 @@ export function renderEntry(root, { create, join, resume }) {
   ));
 }
 
-const chosen = { difficulty: 'easy', mission: 'salida', team: SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign: false, cards: 'all', ultrared: false, fest: false, dark: true };
+const chosen = { difficulty: 'easy', mission: 'salida', team: SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign: false, cards: 'all', ultrared: false, fest: false, dark: true, colossi: Object.keys(ABOMINATIONS) };
 
 export function renderLobby(root, view, { start }) {
   const host = view.you === 'p1';
@@ -29,12 +29,18 @@ export function renderLobby(root, view, { start }) {
   const mission = h('select', { onchange: e => { chosen.mission = e.target.value; goal.textContent = MISSIONS[chosen.mission].goal; } },
     Object.entries(MISSIONS).map(([k, m]) => h('option', { value: k, selected: chosen.mission === k }, m.name)));
   const startButton = h('button', { onclick: () => start({ difficulty: difficulty.value, mission: mission.value, team: [...chosen.team], campaign: chosen.campaign,
-    options: { cards: chosen.cards, ultrared: chosen.ultrared, fest: chosen.fest, dark: chosen.dark } }) });
+    options: { cards: chosen.cards, ultrared: chosen.ultrared, fest: chosen.fest, dark: chosen.dark, colossi: [...chosen.colossi] } }) });
   const cards = h('select', { 'aria-label': 'Cartas de zombis', onchange: e => { chosen.cards = e.target.value; } },
     [['all', 'Cartas de zombis: todas'], ['soft', 'Cartas de zombis: suaves'], ['hard', 'Cartas de zombis: duras']].map(([k, t]) => h('option', { value: k, selected: chosen.cards === k }, t)));
   const mode = (key, text) => h('label', { class: 'campana' }, h('input', { type: 'checkbox', checked: chosen[key], onchange: e => { chosen[key] = e.target.checked; } }), text);
   const campaign = h('input', { type: 'checkbox', checked: chosen.campaign, onchange: e => { chosen.campaign = e.target.checked; mission.disabled = chosen.campaign; goal.textContent = chosen.campaign ? 'Tres misiones encadenadas, cada una más difícil. Conserváis el arma principal en la mochila.' : MISSIONS[chosen.mission].goal; } });
   mission.disabled = chosen.campaign;
+  // Al menos un coloso tiene que quedar marcado.
+  const colossi = h('div', { class: 'campana' }, 'Colosos:', Object.entries(ABOMINATIONS).map(([k, a]) => h('label', { title: a.text },
+    h('input', { type: 'checkbox', checked: chosen.colossi.includes(k), onchange: e => {
+      chosen.colossi = e.target.checked ? [...chosen.colossi, k] : chosen.colossi.filter(x => x !== k);
+      if (!chosen.colossi.length) { chosen.colossi = [k]; e.target.checked = true; }
+    } }), ` ${a.name.replace('coloso', '').trim() || 'normal'}`)));
   const teamTitle = h('h3', {});
   const picks = SURVIVORS.map(s => h('button', { class: 'pick', title: `${s.name}, ${s.job}: ${SKILLS[s.skill]}`, onclick: () => {
     chosen.team = chosen.team.includes(s.id) ? chosen.team.filter(id => id !== s.id) : [...chosen.team, s.id].slice(-TEAM_SIZE);
@@ -53,7 +59,7 @@ export function renderLobby(root, view, { start }) {
     h('div', { class: 'code' }, view.code),
     h('p', { class: 'muted' }, 'Pasa este código a tus amigos.'),
     h('ul', {}, view.players.map(p => h('li', {}, p.name + (p.id === view.you ? ' (tú)' : '')))),
-    host ? [difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, mode('dark', ' Zonas oscuras: a distancia solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios'), teamTitle, h('div', { class: 'team' }, picks), startButton]
+    host ? [difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, colossi, mode('dark', ' Zonas oscuras: a distancia solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios'), teamTitle, h('div', { class: 'team' }, picks), startButton]
       : h('p', {}, 'Esperando a que el anfitrión empiece…'),
   ));
 }

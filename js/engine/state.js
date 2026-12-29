@@ -34,6 +34,8 @@ export function createState({ difficulty, mission, players, seed, board, team = 
   // En fácil puede no salir ningún coloso: ese objetivo no toca.
   state.side = { key: rng.shuffle(Object.keys(SIDE).filter(k => k !== 'coloso' || difficulty !== 'easy'))[0], done: false };
   state.campaign = campaign;
+  // El refugio ya está abierto: dentro no aparece nada de golpe.
+  if (board.shelter) state.openedRooms.push(board.shelter);
   return state;
 }
 

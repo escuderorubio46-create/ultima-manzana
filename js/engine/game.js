@@ -1,15 +1,17 @@
 import { SURVIVORS, SKILLS, MISSIONS, DANGER, cardName, ZOMBIES, SIDE, WEAPONS, maxWounds } from './content.js';
 import { createRng } from './rng.js';
-import { neighbors } from './map.js';
+import { neighbors, distancesFrom } from './map.js';
 import { getSurvivor } from './state.js';
 import * as S from './survivor.js';
 import { use } from './items.js';
 import { melee, ranged, throwMolotov, drive, resolveReroll, resolveFriendly } from './combat.js';
-import { startActivation, runZombiePhase, zombiesBusy, resolveWounds, resolveSplit } from './zombies.js';
+import { startActivation, runZombiePhase, zombiesBusy, resolveWounds, resolveSplit, taunt } from './zombies.js';
 import { continueSpawn, queueStreetSpawns, spawnBuilding, chooseSkill, skillOptions, dangerLevel } from './spawn.js';
 
 const { ok, fail, label, addLog } = S;
 const nameOf = id => SURVIVORS.find(d => d.id === id).name;
+// Los acompañantes se identifican con el prefijo c:.
+const who = id => nameOf(id.replace('c:', ''));
 const names = keys => keys.map(cardName).join(', ') || 'nada';
 
 const ACTIONS = {
@@ -24,8 +26,9 @@ const ACTIONS = {
   objective: (st, a, rng) => S.takeObjective(st, a.survivorId, rng),
   noise: (st, a) => S.makeNoise(st, a.survivorId),
   reload: (st, a) => S.reload(st, a.survivorId),
+  barricade: (st, a) => S.barricade(st, a.survivorId, a.zone),
   neutralize: (st, a) => S.neutralize(st, a.survivorId),
-  taunt: (st, a) => S.taunt(st, a.survivorId, a.zone),
+  taunt: (st, a) => taunt(st, a.survivorId, a.zone),
   lifesaver: (st, a) => S.lifesaver(st, a.survivorId, a.zone),
   shove: (st, a) => S.shove(st, a.survivorId, a.zone),
   seat: (st, a) => S.changeSeat(st, a.survivorId),
@@ -39,7 +42,7 @@ const ACTIONS = {
 
 const attackText = r => `tira [${r.rolls.join(', ')}], ${r.hits} acierto(s)`
   + (r.killed.length ? `, cae: ${r.killed.map(t => ZOMBIES[t].name).join(', ')}` : '')
-  + (r.friendly.length ? `, ¡hiere a ${r.friendly.map(nameOf).join(', ')}!` : '');
+  + (r.friendly.length ? `, ¡hiere a ${r.friendly.map(who).join(', ')}!` : '');
 
 const TEXT = {
   move: (a) => `va a ${label(a.path.at(-1))}`,
@@ -53,6 +56,7 @@ const TEXT = {
   objective: () => 'consigue un objetivo',
   noise: () => 'hace ruido',
   reload: () => 'recarga',
+  barricade: a => `tapia la puerta hacia ${label(a.zone)}`,
   neutralize: () => 'cierra una entrada de zombis',
   taunt: a => `provoca a los zombis de ${label(a.zone)}`,
   lifesaver: a => `rescata a los de ${label(a.zone)}`,
@@ -69,7 +73,7 @@ const TEXT = {
 // La última tirada queda a la vista de toda la mesa.
 function recordRoll(state, s, action, r, held) {
   state.lastRoll = { seq: (state.lastRoll?.seq || 0) + 1, who: nameOf(s.id), weapon: action.type === 'drive' ? 'Coche' : held ? cardName(held) : 'Ataque',
-    rolls: r.rolls, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(nameOf) };
+    rolls: r.rolls, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who) };
 }
 
 export function deciderId(state) {
@@ -78,11 +82,11 @@ export function deciderId(state) {
     if (owner?.connected) return owner.id;
   }
   // Primer jugador de la ronda; si está desconectado, el siguiente conectado.
+  // Quien no lleva a nadie no decide por los demás.
   const n = state.players.length;
-  for (let i = 0; i < n; i++) {
-    const p = state.players[(state.first + i) % n];
-    if (p.connected) return p.id;
-  }
+  const order = Array.from({ length: n }, (_, i) => state.players[(state.first + i) % n]).filter(p => p.connected);
+  const playing = order.find(p => state.survivors.some(v => v.ownerId === p.id));
+  if (playing || order.length) return (playing || order[0]).id;
   return state.players[state.first].id;
 }
 
@@ -115,7 +119,8 @@ function run(state, playerId, action, rng) {
   const result = ACTIONS[action.type](state, action, rng);
   if (!result.ok) return result;
   state.activeSurvivor = s.id;
-  if (!['search', 'reorganize', 'objective', 'trade'].includes(action.type)) { S.discard(state, s.found.splice(0)); s.freeReorg = false; }
+  if (action.type === 'pass') S.discard(state, s.found.splice(0));
+  if (!['search', 'reorganize', 'objective', 'trade'].includes(action.type) && !s.found.length) s.freeReorg = false;
   addLog(state, player.name, `${nameOf(s.id)} ${TEXT[action.type](action, result)}.`);
   if (result.waiting) state.pending.ctx.held = held;
   if (result.rolls?.length) recordRoll(state, s, action, result, held);
@@ -131,8 +136,8 @@ function resolve(state, player, choice, rng) {
   const apply = { wounds: resolveWounds, split: resolveSplit, skill: chooseSkill, reroll: resolveReroll, friendly: resolveFriendly }[p.kind];
   const done = apply(state, choice, rng);
   if (!done) return fail('Opción no válida.');
-  const shown = p.kind === 'wounds' ? `la herida para ${nameOf(choice)}` : p.kind === 'split' ? `el zombi va a ${label(choice)}`
-    : p.kind === 'friendly' ? `el fallo alcanza a ${nameOf(choice)}` : p.kind === 'skill' ? SKILLS[choice] : choice === 'keep' ? 'se queda la tirada' : 'repite la tirada';
+  const shown = p.kind === 'wounds' ? `la herida para ${who(choice)}` : p.kind === 'split' ? `el zombi va a ${label(choice)}`
+    : p.kind === 'friendly' ? `el fallo alcanza a ${who(choice)}` : p.kind === 'skill' ? SKILLS[choice] : choice === 'keep' ? 'se queda la tirada' : 'repite la tirada';
   addLog(state, player.name, `Decide: ${shown}.`);
   if (p.kind === 'reroll') {
     const s = getSurvivor(state, p.ctx.survivorId);
@@ -164,6 +169,10 @@ export function checkResult(state) {
   let won;
   if (state.mission === 'aguantar') won = DANGER.indexOf(dangerLevel(state)) >= DANGER.indexOf('orange');
   else if (state.mission === 'leyenda') won = dangerLevel(state) === 'red';
+  else if (mission.barricade) won = state.board.edges.every(e => !e.broken || e.barred)
+    && !state.zombies.some(z => state.board.zones[z.zone].building === state.board.shelter);
+  else if (mission.cars) won = state.cars.filter(c => state.board.zones[c.zone].target).length >= 2
+    && !state.zombies.some(z => state.board.zones[z.zone].target);
   else if (mission.neutralize) won = !Object.values(state.board.zones).some(z => z.spawn);
   else if (mission.crates) won = state.crates >= mission.count;
   else if (mission.kills) won = state.kills >= mission.kills;
@@ -182,10 +191,18 @@ function exhausted(state, s) {
   const here = S.zombiesIn(state, s.zone).length;
   const armed = ranged => s.hands.some(c => !c.spent && WEAPONS[c.key] && (WEAPONS[c.key].max > 0) === ranged);
   const ready = k => S.hasSkill(s, k) && !s.used[k];
+  // Zombis a 1 o 2 zonas por paso abierto (desde la distancia indicada).
+  const reach = distancesFrom(state.board, s.zone);
+  const near = min => state.zombies.some(z => reach.get(z.zone) >= min && reach.get(z.zone) <= 2);
+  const [a, b] = s.hands;
+  const twins = a && b && a.key === b.key && WEAPONS[a.key] && !a.spent && !b.spent
+    && (WEAPONS[a.key].dual || S.hasSkill(s, 'ambidextrous') || S.hasSkill(s, WEAPONS[a.key].max > 0 ? 'gunslinger' : 'swordmaster')) ? WEAPONS[a.key] : null;
   const extra = (ready('freeMelee') && here && armed(false)) || (ready('freeRanged') && armed(true))
     || (ready('freeCombat') && ((here && armed(false)) || armed(true))) || (ready('shove') && here)
-    || (ready('charge') && state.zombies.length) || s.freeStep || ready('taunt') && state.zombies.length
-    || (ready('lifesaver') && state.zombies.length) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
+    || (ready('charge') && near(1)) || s.freeStep || (ready('taunt') && near(1))
+    || (ready('lifesaver') && neighbors(state.board, s.zone).some(n => (!n.edge.door || n.edge.open) && S.zombiesIn(state, n.id).length
+      && state.survivors.some(v => v.zone === n.id && !v.escaped)))
+    || (ready('dualExpert') && twins && (twins.max > 0 || here)) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
   return s.actionsLeft === 0 && !extra && !(s.freeReorg && s.found.length)
     && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove && canMove)
     && !(S.hasSkill(s, 'freeSearch') && !s.used.freeSearch && canSearch);
@@ -241,7 +258,7 @@ function endRound(state) {
   state.turn = state.first;
   state.round++;
   for (const s of state.survivors) {
-    Object.assign(s, { actionsLeft: 3 + s.skills.filter(k => k === 'action').length, used: {}, searched: false, freeReorg: false, freeStep: false, done: !!s.escaped });
+    Object.assign(s, { actionsLeft: 3 + s.skills.filter(k => k === 'action').length, used: {}, searched: false, freeReorg: s.found.length > 0, freeStep: false, done: !!s.escaped });
     [...s.hands, ...s.backpack].forEach(c => delete c.spent);
   }
   state.phase = 'players';

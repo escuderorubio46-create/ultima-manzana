@@ -94,9 +94,14 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       add('text', { x: x + spot[0], y: y + spot[1], 'font-size': 8, 'font-weight': 700, 'text-anchor': 'middle', fill: z.color ? '#08121c' : '#fff', 'pointer-events': 'none', opacity: idle ? 0.7 : 1 }, z.spawn);
     }
     if (z.objective && z.color) add('circle', { cx: x + SIZE / 2, cy: y + SIZE - 16, r: 17, fill: 'none', stroke: HUE[z.color], 'stroke-width': 4, 'pointer-events': 'none' });
+    if (z.target || z.alarm) {
+      const hue = z.alarm ? '#ff4a38' : '#f2d24b';
+      add('rect', { x: x + 8, y: y + 8, width: SIZE - 16, height: SIZE - 16, rx: 6, fill: 'none', stroke: hue, 'stroke-width': 4, 'stroke-dasharray': '10 6', 'pointer-events': 'none' });
+      add('text', { x: x + SIZE / 2, y: y + 22, 'font-size': 12, 'font-weight': 700, 'text-anchor': 'middle', fill: hue, 'pointer-events': 'none' }, z.alarm ? 'ALARMA' : 'APARCAR');
+    }
     if (z.start) art('start', SIZE - 20, SIZE - 22, 18, 'Inicio');
     if (z.exit) art('exit', SIZE / 2 - 22, SIZE - 46, 44, 'Salida');
-    if (z.objective) art(z.objective, SIZE / 2 - 13, SIZE - 29, 26, { objective: 'Caja objetivo', food: 'Raciones', generator: 'Generador', crate: 'Caja con arma especial', part: 'Pieza de antena', civilian: 'Vecino atrapado', nest: 'Nido' }[z.objective]);
+    if (z.objective) art(z.objective, SIZE / 2 - 13, SIZE - 29, 26, { objective: 'Caja objetivo', food: 'Raciones', generator: 'Generador', crate: 'Caja con arma especial', tools: 'Herramientas', part: 'Pieza de antena', civilian: 'Vecino atrapado', nest: 'Nido' }[z.objective]);
     if (state.noise[z.id]) { art('noise', 3, SIZE - 19, 16, 'Ruido'); text(24, SIZE - 11, state.noise[z.id], 12, '#f2d24b'); }
     // Una miniatura por zombi. Con supervivientes en la zona se quedan en la franja de arriba.
     const horde = state.zombies.filter(q => q.zone === z.id).sort((p, q) => ZOMBIE_ORDER.indexOf(q.type) - ZOMBIE_ORDER.indexOf(p.type));
@@ -128,6 +133,15 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       if (legal.has(z.id)) face.setAttribute('pointer-events', 'none');
       token.appendChild(face);
       mover.appendChild(svgEl('circle', { cx, cy, r: 12.5, class: on ? 'ring on' : 'ring', fill: 'none', stroke: on ? '#fff' : COLORS[s.id], 'stroke-width': on ? 3.5 : 2, 'pointer-events': 'none' }));
+      // El acompañante, más pequeño, pegado a su líder.
+      (state.companions || []).filter(c => c.leader === s.id).forEach((c, k) => {
+        const px = cx + 9 - k * 18, py = cy + 10;
+        add('clipPath', { id: `token-c-${c.id}` }).appendChild(svgEl('circle', { cx: px, cy: py, r: 8 }));
+        const face = drawing(c.id, { x: px - 8, y: py - 8, width: 16, height: 16 });
+        face.prepend(svgEl('title', {}, `${SURVIVORS.find(d => d.id === c.id).name}, acompañante`));
+        mover.appendChild(svgEl('g', { 'clip-path': `url(#token-c-${c.id})`, 'pointer-events': 'none' })).appendChild(face);
+        mover.appendChild(svgEl('circle', { cx: px, cy: py, r: 8.5, fill: 'none', stroke: '#f2d24b', 'stroke-width': 1.5, 'pointer-events': 'none' }));
+      });
     });
   }
   // Pasos de cebra sobre el límite entre zonas.
@@ -154,7 +168,17 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       if (!e) { wall(0, SIZE); continue; }
       wall(0, SIZE * 0.28);
       wall(SIZE * 0.72, SIZE);
+      if (e.broken && e.open) {
+        // Puerta rota del refugio: astillas en rojo y amarillo, para saber qué hay que tapiar.
+        for (let k = 0; k < 6; k++) line(SIZE * (0.29 + k * 0.07), SIZE * (0.34 + k * 0.07), k % 2 ? '#ff4a38' : '#f2d24b', 11);
+        continue;
+      }
       if (e.open) { line(SIZE * 0.28, SIZE * 0.34, '#e8e6e1', 9); line(SIZE * 0.66, SIZE * 0.72, '#e8e6e1', 9); continue; }
+      if (e.barred) {
+        // Puerta tapiada: tablones.
+        line(SIZE * 0.29, SIZE * 0.71, '#15171b', 13); line(SIZE * 0.31, SIZE * 0.69, '#8a6a42', 9); line(SIZE * 0.36, SIZE * 0.64, '#15171b', 3);
+        continue;
+      }
       const locked = e.lock && !state.activeColors.includes(e.lock);
       line(SIZE * 0.29, SIZE * 0.71, '#15171b', 13);
       line(SIZE * 0.31, SIZE * 0.69, locked ? '#35c24a' : '#d9883a', 9);

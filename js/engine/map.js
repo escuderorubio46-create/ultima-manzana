@@ -181,6 +181,16 @@ function build(diff, mission, rng) {
   }
   if (wanted.length) return null;
 
+  if (mission.barricade) {
+    // El refugio: un edificio con dos puertas o más, que empiezan rotas.
+    const doors = building => edges.filter(e => e.door && !e.lock && [zones[e.a], zones[e.b]].some(z => z.building === building));
+    const shelter = rng.shuffle([...new Set(indoor.map(z => z.building))]).find(b => doors(b).length >= 2
+      && !indoor.some(z => z.building === b && z.objective));
+    if (!shelter) return null;
+    board.shelter = shelter;
+    doors(shelter).forEach(e => Object.assign(e, { open: true, broken: true }));
+  }
+
   if (mission.objective) {
     const goals = all.filter(z => z.objective && z.objective !== 'crate');
     goals[0].color = 'blue';
@@ -199,5 +209,12 @@ function build(diff, mission, rng) {
   const types = diff.cols * diff.rows >= 9 ? ['police', 'muscle', 'police'] : ['police', 'muscle'];
   if (lanes.length < types.length) return null;
   board.cars = types.map((type, i) => ({ type, zone: lanes[i].id }));
+  const marked = () => rng.shuffle(streets.filter(z => !z.spawn && !z.start && !z.exit && !board.cars.some(c => c.zone === z.id)
+    && fromStart.get(z.id) >= 3 && board.edges.filter(e => !e.door && (e.a === z.id || e.b === z.id)).length >= 2))[0];
+  if (mission.cars || mission.alarm) {
+    const zone = marked();
+    if (!zone) return null;
+    zone[mission.cars ? 'target' : 'alarm'] = true;
+  }
   return board;
 }

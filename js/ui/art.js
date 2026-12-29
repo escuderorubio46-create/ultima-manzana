@@ -138,7 +138,7 @@ export const ICON_CELLS = Object.fromEntries([
 ]);
 
 // Las armas de caja usan el dibujo de su pariente.
-const ALIAS = { mazo: 'crowbar', cutter: 'chainsaw', golden: 'machete', militar: 'rifle', heavy: 'smg', twins: 'pistol', auto: 'shotgun', cannon: 'shotgun', harpoon: 'rifle' };
+const ALIAS = { tools: 'part', mazo: 'crowbar', cutter: 'chainsaw', golden: 'machete', militar: 'rifle', heavy: 'smg', twins: 'pistol', auto: 'shotgun', cannon: 'shotgun', harpoon: 'rifle' };
 for (const [key, like] of Object.entries(ALIAS)) ICON_CELLS[key] = ICON_CELLS[like];
 
 export function drawing(key, attrs = {}) {

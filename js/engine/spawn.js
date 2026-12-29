@@ -12,13 +12,14 @@ export function dangerLevel(state) {
 
 function place(state, type, count, zone, rng) {
   const fest = type === 'colossus' && state.options?.fest;
-  const left = (fest ? Object.keys(ABOMINATIONS).length : ZOMBIES[type].reserve) - state.zombies.filter(z => z.type === type).length;
+  const pool = Object.keys(ABOMINATIONS).filter(k => !state.options?.colossi?.length || state.options.colossi.includes(k));
+  const left = (fest ? pool.length : ZOMBIES[type].reserve) - state.zombies.filter(z => z.type === type).length;
   const ids = [];
   for (let i = 0; i < Math.min(count, left); i++) {
     const id = `z${++state.nextId}`;
     const z = { id, type, zone };
     if (type === 'colossus') {
-      const free = Object.keys(ABOMINATIONS).filter(k => !fest || !state.zombies.some(q => q.variant === k));
+      const free = pool.filter(k => !fest || !state.zombies.some(q => q.variant === k));
       z.variant = free[Math.floor(rng.next() * free.length)];
     }
     state.zombies.push(z);

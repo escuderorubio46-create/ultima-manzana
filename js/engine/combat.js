@@ -1,7 +1,7 @@
 import { WEAPONS, ZOMBIES, hpOf, maxWounds } from './content.js';
 import { getSurvivor } from './state.js';
 import { visibleZones } from './vision.js';
-import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff } from './survivor.js';
+import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff, exposed, loseCompanion } from './survivor.js';
 import { neighbors } from './map.js';
 
 // El azar de la acción en curso, para lo que se roba al matar.
@@ -62,7 +62,7 @@ function settleRoll(state, ctx, rng) {
   const wanted = zombiesIn(state, zone).filter(z => hpOf(z) <= ctx.damage).length;
   const shooter = getSurvivor(state, ctx.survivorId);
   const risk = ctx.ranged && !ctx.sniper && !hasSkill(shooter, 'steadyHand')
-    && present(state).some(v => v.id !== ctx.survivorId && v.zone === zone && !hasSkill(v, 'lowProfile'));
+    && exposed(state, ctx.survivorId, zone).length > 0;
   // Si ya cae todo lo que puede caer y no hay a quién herir, no se pregunta.
   const enough = wanted > 0 && hits >= wanted && !risk;
   if (!ctx.rerolls || enough || hits === ctx.rolls.length) { explode(state, ctx, rng); return finish(state, ctx); }
@@ -101,16 +101,18 @@ function finish(state, ctx) {
   const killed = kill(state, s, targets, hits, ctx.damage, !ctx.sniper);
   if (killed.length && hasSkill(s, 'hitRun')) s.freeStep = true;
   const misses = ctx.sniper || hasSkill(s, 'steadyHand') ? 0 : rolls.length - hits;
-  const friends = present(state).filter(v => v !== s && v.zone === ctx.zone && !hasSkill(v, 'lowProfile'));
+  const friends = exposed(state, s.id, ctx.zone);
   const hurt = { survivorId: s.id, shooter: s.id, zone: ctx.zone, damage: ctx.damage, spared: [] };
   const friendly = [];
-  if (misses && friends.length > 1) state.pending = { kind: 'friendly', options: friends.map(v => v.id), count: misses, ctx: hurt };
+  if (misses && friends.length > 1) state.pending = { kind: 'friendly', options: friends, count: misses, ctx: hurt };
   else if (friends.length) for (let i = 0; i < misses && !state.result; i++) stray(state, friends[0], hurt, friendly);
   return ok({ rolls, hits, killed, friendly });
 }
 
 // Un fallo que alcanza a un compañero. Duro ignora 1 herida de ese disparo.
-function stray(state, victim, ctx, friendly) {
+function stray(state, id, ctx, friendly) {
+  if (id.startsWith('c:')) { loseCompanion(state, id); friendly.push(id); return; }
+  const victim = getSurvivor(state, id);
   let amount = ctx.damage;
   if (hasSkill(victim, 'tough') && !ctx.spared.includes(victim.id)) { ctx.spared.push(victim.id); amount--; }
   if (!amount) return;
@@ -122,7 +124,7 @@ function stray(state, victim, ctx, friendly) {
 export function resolveFriendly(state, choice) {
   const p = state.pending;
   if (p?.kind !== 'friendly' || !p.options.includes(choice)) return false;
-  stray(state, getSurvivor(state, choice), p.ctx, []);
+  stray(state, choice, p.ctx, []);
   if (!--p.count) state.pending = null;
   return true;
 }

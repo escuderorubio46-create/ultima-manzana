@@ -171,3 +171,5 @@
 
 .acompanante { display:flex; gap:8px; align-items:center; font-size:13px; }
 .box button small { display:block; font-weight:400; font-size:11px; }
+
+.odds { font-size:12px; opacity:.8; }

@@ -2,11 +2,11 @@ import { neighbors, distancesFrom } from './map.js';
 import { visibleZones } from './vision.js';
 import { SURVIVORS, ZOMBIES } from './content.js';
 import { getSurvivor } from './state.js';
-import { hasSkill, addLog, label, companionsOf } from './survivor.js';
+import { hasSkill, addLog, label, companionsOf, loseCompanion, ok, fail, zombiesIn } from './survivor.js';
 import { wound } from './combat.js';
 
 const survivorsIn = (state, zone) => state.survivors.filter(v => v.zone === zone && !v.escaped);
-const noiseAt = (state, zone) => (state.noise[zone] || 0)
+const noiseAt = (state, zone) => (state.noise[zone] || 0) + (state.board.zones[zone].alarm ? 3 : 0)
   + survivorsIn(state, zone).reduce((n, v) => n + 1 + companionsOf(state, v.id).length, 0);
 const loudest = (state, zones) => {
   const max = Math.max(0, ...zones.map(z => noiseAt(state, z)));
@@ -51,6 +51,12 @@ export const zombiesBusy = state => state.zphase.queue.length > 0 || state.zphas
 
 function plan(state, ids) {
   const active = state.zombies.filter(z => ids.includes(z.id));
+  if (active.some(z => state.board.zones[z.zone].alarm)) {
+    state.result = 'lost';
+    state.alarmed = true;
+    addLog(state, 'Zombis', '¡Han llegado a la alarma! Todo el barrio se os echa encima.');
+    return [];
+  }
   const attacks = {}, moves = {};
   // Duro vuelve a servir en cada ataque.
   state.survivors.forEach(v => { delete v.used.tough; });
@@ -88,8 +94,9 @@ export function runZombiePhase(state) {
     const task = zp.queue[0];
     if (task.kind === 'attack') {
       const victims = survivorsIn(state, task.zone);
-      if (victims.length > 1) {
-        state.pending = { kind: 'wounds', options: victims.map(v => v.id), count: task.count, ctx: { zone: task.zone } };
+      const followers = victims.flatMap(v => companionsOf(state, v.id).map(c => `c:${c.id}`));
+      if (victims.length + followers.length > 1) {
+        state.pending = { kind: 'wounds', options: [...victims.map(v => v.id), ...followers], count: task.count, ctx: { zone: task.zone } };
         return;
       }
       while (victims.length && task.count > 0 && !state.result) { hit(state, victims[0]); task.count--; }
@@ -110,7 +117,10 @@ export function runZombiePhase(state) {
 export function resolveWounds(state, choice) {
   const p = state.pending;
   if (p?.kind !== 'wounds' || !p.options.includes(choice)) return false;
-  hit(state, getSurvivor(state, choice));
+  if (choice.startsWith('c:')) {
+    loseCompanion(state, choice);
+    addLog(state, 'Zombis', `${SURVIVORS.find(d => d.id === state.lostCompanion).name} cae.`);
+  } else hit(state, getSurvivor(state, choice));
   const task = state.zphase.queue[0];
   task.count--; p.count--;
   if (!p.count) { state.zphase.queue.shift(); state.pending = null; }
@@ -125,4 +135,24 @@ export function resolveSplit(state, choice) {
   p.options.splice(p.options.indexOf(choice), 1);
   if (!--p.count) state.pending = null;
   return true;
+}
+
+// Provocar: una activación extra hacia quien provoca, ignorando a los demás.
+export function taunt(state, id, targetZone) {
+  const s = getSurvivor(state, id);
+  if (!hasSkill(s, 'taunt') || s.used.taunt) return fail('No puedes provocar ahora.');
+  const dist = distancesFrom(state.board, s.zone);
+  const far = dist.get(targetZone);
+  if (!zombiesIn(state, targetZone).length || !far || far > 2) return fail('No hay zombis a los que provocar ahí.');
+  const closer = from => neighbors(state.board, from).find(n => (!n.edge.door || n.edge.open) && dist.get(n.id) === dist.get(from) - 1)?.id;
+  if (!closer(targetZone)) return fail('No hay paso hasta esa zona.');
+  delete s.used.tough;
+  for (const z of zombiesIn(state, targetZone)) {
+    for (let action = z.type === 'runner' ? 2 : 1; action > 0 && !state.result; action--) {
+      if (z.zone === s.zone) hit(state, s);
+      else z.zone = closer(z.zone);
+    }
+  }
+  s.used.taunt = true;
+  return ok();
 }

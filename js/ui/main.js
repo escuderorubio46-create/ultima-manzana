@@ -7,7 +7,9 @@ import { renderBoard } from './board.js';
 import { renderTop, renderSide, renderCards, renderLog, preferred } from './panel.js';
 import { legalTargets } from './targets.js';
 import { news, show, endScreen, ping, saveRecord } from './fx.js';
+import { keyAction } from './keys.js';
 import { zombieIntent } from '../engine/zombies.js';
+import { canStray } from '../engine/survivor.js';
 
 const root = document.getElementById('app');
 const notice = document.getElementById('notice');
@@ -17,9 +19,13 @@ const peerFactory = local ? localPeerFactory : id => new window.Peer(id);
 const storage = localStorage;
 
 let session = null, view = null, timer, closedEnd = false;
-const ui = { selected: null, mode: null, slot: 0, prefer: '', choices: {}, partner: null, give: [], take: [], trading: false, intent: false };
+const ui = { selected: null, mode: null, slot: 0, prefer: '', choices: {}, partner: null, give: [], take: [], trading: false, intent: false, hints: {}, hintsFor: '' };
 let marks = [], recorded = '';
 const onMark = note => {
+  if (note.option !== undefined) {
+    ui.hints = { ...ui.hints, [note.name]: note.option };
+    return render();
+  }
   const mark = { ...note };
   marks = [...marks.filter(x => x.name !== note.name), mark];
   ping();
@@ -85,13 +91,17 @@ function render() {
   if (active) ui.selected = active.id;
   else if (!mine.some(s => s.id === ui.selected && !s.done)) ui.selected = (mine.find(s => !s.done) || mine[0])?.id ?? null;
 
+  // Las sugerencias caducan con la decisión.
+  const asking = state.pending ? `${state.pending.kind}-${state.pending.options.join()}-${state.pending.count}` : '';
+  if (asking !== ui.hintsFor) Object.assign(ui, { hints: {}, hintsFor: asking });
   let targets = { zones: [], paths: {} };
   const extra = ['ranged', 'use'].includes(ui.mode) ? { slot: ui.slot } : {};
   if (ui.mode && ui.selected) targets = legalTargets(state, you, ui.selected, ui.mode, extra);
   // Lanzar o disparar donde hay compañeros se confirma: no hay deshacer.
   const risky = zone => (ui.mode === 'drive' && targets.paths[zone]?.length === 2
     && targets.paths[zone].some(p => state.zombies.some(q => q.zone === p) && state.survivors.some(s => s.zone === p && !state.cars.some(c => c.riders.includes(s.id)))))
-    || ['molotov', 'ranged'].includes(ui.mode) && state.survivors.some(s => !s.escaped && s.zone === zone && (ui.mode === 'molotov' || s.id !== ui.selected));
+    || (ui.mode === 'molotov' && state.survivors.some(s => !s.escaped && s.zone === zone))
+    || (ui.mode === 'ranged' && canStray(state, ui.selected, ui.slot, zone));
   const pick = zone => (!risky(zone) || confirm(ui.mode === 'drive' ? 'Hay compañeros a pie en el camino: puedes herirlos. ¿Conducir?' : ui.mode === 'molotov' ? 'Hay supervivientes en esa zona: morirán. ¿Lanzar?' : 'Hay compañeros en esa zona: los fallos les herirán. ¿Disparar?')) && send({ type: ui.mode, survivorId: ui.selected, zone, path: targets.paths[zone], slot: ui.slot,
     targetIds: preferred(state, zone, ui.prefer) });
 
@@ -104,7 +114,7 @@ function render() {
     h('header', { class: 'hud-top' }, renderTop(view, ui, { setUi })),
     h('div', { class: 'rail' }, renderCards(view, ui, { setUi, reassign: (s, p) => session.reassign(s, p) })),
     map,
-    h('aside', { class: 'sheet' }, h('div', { class: 'sheet-scroll' }, renderSide(view, ui, { send, setUi })), log),
+    h('aside', { class: 'sheet' }, h('div', { class: 'sheet-scroll' }, renderSide(view, ui, { send, setUi, suggest: o => session.suggest(o) })), log),
   ));
   glide(map, old);
   document.querySelector('.fx-end')?.remove();
@@ -130,6 +140,14 @@ function host(start) {
     render();
   } catch (e) { warn(e.message); }
 }
+
+addEventListener('keydown', e => {
+  const wanted = keyAction(e);
+  if (!wanted || !view?.state) return;
+  if (wanted === 'cancel') return setUi({ mode: null });
+  const button = root.querySelector(`[data-key="${wanted}"]:not(:disabled)`);
+  if (button) { e.preventDefault(); button.click(); }
+});
 
 renderEntry(root, {
   create: name => host(() => createHost({ peerFactory, storage, name, onState, onError, onMark })),
