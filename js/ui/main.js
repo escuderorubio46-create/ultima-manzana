@@ -1,3 +1,4 @@
+import { fallen, strike } from './anim.js';
 import { h } from './dom.js';
 import { createHost, resumeHost } from '../net/host.js';
 import { joinRoom } from '../net/guest.js';
@@ -20,7 +21,7 @@ const peerFactory = local ? localPeerFactory : id => new window.Peer(id);
 const storage = localStorage;
 
 let session = null, view = null, timer, closedEnd = false;
-const ui = { selected: null, mode: null, slot: 0, prefer: '', choices: {}, partner: null, give: [], take: [], trading: false, intent: false, hints: {}, hintsFor: '' };
+const ui = { selected: null, mode: null, slot: 0, prefer: '', choices: {}, partner: null, give: [], take: [], trading: false, intent: false, hints: {}, hintsFor: '', replay: null };
 let marks = [], recorded = '';
 const onMark = note => {
   if (note.option !== undefined) {
@@ -57,9 +58,11 @@ let seen = null;
 
 function send(action) {
   ui.mode = null;
+  const seenRenders = renders;
   const result = session.act(action);
   if (result && !result.ok) warn(result.error);
-  render();
+  // El anfitrión ya ha pintado al publicar; pintar otra vez cortaría las animaciones.
+  if (renders === seenRenders) render();
 }
 const setUi = changes => { Object.assign(ui, changes); render(); };
 
@@ -80,8 +83,23 @@ function glide(map, old) {
   }
 }
 
+let playing, struck = null, renders = 0;
+// Recorre los pasos uno a uno; cualquiera puede saltarlo.
+function replay(index) {
+  clearTimeout(playing);
+  const steps = view.state?.replay?.steps || [];
+  ui.replay = index === null || index >= steps.length ? null : Math.max(0, index);
+  if (ui.replay !== null) playing = setTimeout(() => replay(ui.replay + 1), 1800);
+  render();
+}
+
+const replayBar = (steps, step) => h('div', { class: 'repeticion' },
+  h('b', {}, `Turno zombi: ${ui.replay + 1} de ${steps.length}`), h('span', {}, step.text),
+  h('button', { onclick: () => replay(ui.replay + 1) }, 'Siguiente'), h('button', { onclick: () => replay(null) }, 'Saltar'));
+
 function render() {
   if (!view) return;
+  renders++;
   const { state, you } = view;
   if (!state) {
     document.querySelector('.fx-end')?.remove();
@@ -109,16 +127,24 @@ function render() {
 
   // Posiciones anteriores, para que las fichas se deslicen en lugar de saltar.
   const old = new Map([...root.querySelectorAll('.map [data-id]')].map(e => [e.dataset.id, [+e.dataset.x, +e.dataset.y]]));
+  const before = [...root.querySelectorAll('.map [data-id]')];
   const map = h('div', { class: 'map' });
-  renderBoard(map, state, new Set(targets.zones), pick, { intent: ui.intent && !state.result ? zombieIntent(state) : null, marks, onMark: zone => session.mark(zone) });
+  const step = ui.replay === null ? null : state.replay?.steps[ui.replay];
+  const intent = step ? [step] : ui.intent && !state.result ? zombieIntent(state) : null;
+  renderBoard(map, state, new Set(targets.zones), pick, { intent, marks, onMark: zone => session.mark(zone) });
   const log = renderLog(state, download);
   root.replaceChildren(h('div', { class: 'game mesa' },
-    h('header', { class: 'hud-top' }, renderTop(view, ui, { setUi })),
+    h('header', { class: 'hud-top' }, renderTop(view, ui, { setUi, replay })),
     h('div', { class: 'rail' }, renderCards(view, ui, { setUi, reassign: (s, p) => session.reassign(s, p) })),
-    map,
+    h('div', { class: 'tablero' }, map, step ? replayBar(state.replay.steps, step) : null),
     h('aside', { class: 'sheet' }, h('div', { class: 'sheet-scroll' }, renderSide(view, ui, { send, setUi, suggest: o => session.suggest(o) })), log),
   ));
   glide(map, old);
+  fallen(map, before);
+  // Cada tirada se anima una sola vez; la primera que se recibe ya había pasado.
+  const roll = state.lastRoll;
+  if (struck !== null && roll && roll.seq !== struck) strike(map, state.board, roll);
+  struck = roll?.seq || 0;
   document.querySelector('.fx-end')?.remove();
   const game = `${view.code}-${state.decks.spawnDiscard.length}-${state.round}-${state.mission}`;
   if (state.result && recorded !== game) { recorded = game; saveRecord(storage, state); }

@@ -1,7 +1,7 @@
 import { WEAPONS, ZOMBIES, hpOf, maxWounds } from './content.js';
 import { getSurvivor } from './state.js';
 import { visibleZones } from './vision.js';
-import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff, exposed, loseCompanion, companionsOf } from './survivor.js';
+import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff, exposed, loseCompanion, companionsOf, discard } from './survivor.js';
 import { neighbors } from './map.js';
 
 // El azar de la acción en curso, para lo que se roba al matar.
@@ -10,10 +10,20 @@ let random;
 export const CAR_ATTACK = { dice: 3, acc: 4, dmg: 2 };
 
 export function wound(state, survivor, amount = 1) {
+  // El chaleco para la primera herida y se tira.
+  for (const list of [survivor.hands, survivor.backpack]) {
+    const i = list.findIndex(c => c.key === 'vest');
+    if (i < 0 || amount < 1) continue;
+    discard(state, list.splice(i, 1));
+    amount--;
+    break;
+  }
+  if (!amount) return 0;
   survivor.wounds += amount;
   const tally = state.stats?.[survivor.id];
   if (tally) tally.wounds = (tally.wounds || 0) + amount;
   if (survivor.wounds >= maxWounds(survivor.id)) state.result = 'lost';
+  return amount;
 }
 
 function prepare(state, id, slot, ranged) {
@@ -117,7 +127,7 @@ function stray(state, id, ctx, friendly) {
   let amount = ctx.damage;
   if (hasSkill(victim, 'tough') && !ctx.spared.includes(victim.id)) { ctx.spared.push(victim.id); amount--; }
   if (!amount) return;
-  wound(state, victim, amount);
+  if (!wound(state, victim, amount)) return;
   friendly.push(victim.id);
   state.stats[ctx.shooter].friendly++;
 }
@@ -179,7 +189,7 @@ export function ranged(state, id, slot, zoneId, rng, { targetIds = [] } = {}) {
   if (!p.ok) return p;
   const { s, weapon, damage, fired, spend } = p;
   const range = visibleZones(state.board, s.zone, hasSkill(s, 'homeDefender')).get(zoneId);
-  const max = weapon.max + (hasSkill(s, 'range') ? 1 : 0);
+  const max = weapon.max + (hasSkill(s, 'range') ? 1 : 0) + (hasItem(s, 'binoculars') ? 1 : 0);
   const blank = range === 0 && hasSkill(s, 'pointBlank');
   if (range === undefined || (range < weapon.min && !blank) || range > max) return fail('Esa zona está fuera de alcance o de visión.');
   spend();
@@ -256,7 +266,7 @@ export function drive(state, id, path, rng) {
     const good = thrown.filter(r => r >= CAR_ATTACK.acc).length;
     rolls.push(...thrown);
     hits += good;
-    killed.push(...kill(state, s, zombiesIn(state, zone).sort(byPriority), good, CAR_ATTACK.dmg, true));
+    killed.push(...kill(state, s, zombiesIn(state, zone).sort((a, b) => (hpOf(a) > CAR_ATTACK.dmg) - (hpOf(b) > CAR_ATTACK.dmg) || byPriority(a, b)), good, CAR_ATTACK.dmg));
     if (good < CAR_ATTACK.dice) missed.push({ zone, misses: CAR_ATTACK.dice - good });
   }
   runOver(state, { survivorId: id, shooter: id, damage: CAR_ATTACK.dmg, car: true }, missed, friendly);

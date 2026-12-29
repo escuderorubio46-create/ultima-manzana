@@ -71,9 +71,9 @@ const TEXT = {
 };
 
 // La última tirada queda a la vista de toda la mesa.
-function recordRoll(state, s, action, r, held) {
+function recordRoll(state, s, action, r, held, to) {
   state.lastRoll = { seq: (state.lastRoll?.seq || 0) + 1, who: nameOf(s.id), weapon: action.type === 'drive' ? 'Coche' : held ? cardName(held) : 'Ataque',
-    rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who) };
+    from: s.zone, to: to || s.zone, ranged: Boolean(to), rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who) };
 }
 
 export function deciderId(state) {
@@ -128,7 +128,7 @@ function run(state, playerId, action, rng) {
   if (!['search', 'reorganize', 'objective', 'trade'].includes(action.type) && !s.found.length) s.freeReorg = false;
   addLog(state, player.name, `${nameOf(s.id)} ${TEXT[action.type](action, result)}.`);
   if (result.waiting) state.pending.ctx.held = held;
-  if (result.rolls?.length) recordRoll(state, s, action, result, held);
+  if (result.rolls?.length) recordRoll(state, s, action, result, held, ['ranged', 'molotov'].includes(action.type) ? action.zone : undefined);
   if (result.openedRoom) spawnBuilding(state, result.openedRoom, rng);
   settle(state, rng);
   return ok();
@@ -148,7 +148,7 @@ function resolve(state, player, choice, rng) {
     const s = getSurvivor(state, p.ctx.survivorId);
     if (state.pending) state.pending.ctx.held = p.ctx.held;
     addLog(state, player.name, `${nameOf(s.id)} ${attackText(done)}.`);
-    recordRoll(state, s, { type: 'attack' }, done, p.ctx.held);
+    recordRoll(state, s, { type: 'attack' }, done, p.ctx.held, p.ctx.ranged ? p.ctx.zone : undefined);
   }
   settle(state, rng);
   return ok();
@@ -192,7 +192,7 @@ export function checkResult(state) {
 function exhausted(state, s) {
   const canSearch = (state.board.zones[s.zone].kind === 'building' || S.hasSkill(s, 'scavenger')) && !s.searched && !S.zombiesIn(state, s.zone).length;
   // Un movimiento gratis no sirve dentro de un coche ni si salir cuesta acciones por los zombis.
-  const canMove = !S.carOf(state, s.id) && (S.hasSkill(s, 'slip') || !S.zombiesIn(state, s.zone).length);
+  const canMove = !S.carOf(state, s.id) && (S.hasSkill(s, 'slip') || S.hasItem(s, 'boots') || s.used.smoke || !S.zombiesIn(state, s.zone).length);
   const here = S.zombiesIn(state, s.zone).length;
   const armed = ranged => s.hands.some(c => !c.spent && WEAPONS[c.key] && (WEAPONS[c.key].max > 0) === ranged);
   const ready = k => S.hasSkill(s, k) && !s.used[k];
@@ -207,7 +207,7 @@ function exhausted(state, s) {
     || (ready('charge') && near(1)) || s.freeStep || (ready('taunt') && near(1))
     || (ready('lifesaver') && neighbors(state.board, s.zone).some(n => (!n.edge.door || n.edge.open) && S.zombiesIn(state, n.id).length
       && state.survivors.some(v => v.zone === n.id && !v.escaped)))
-    || s.hands.some(c => c.key === 'energy') || (ready('dualExpert') && twins && (twins.max > 0 || here)) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
+    || s.hands.some(c => c.key === 'energy' || (c.key === 'bandage' && s.wounds) || (c.key === 'smoke' && here)) || (ready('dualExpert') && twins && (twins.max > 0 || here)) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
   return s.actionsLeft === 0 && !extra && !(s.freeReorg && (s.found.length || s.backpack.length))
     && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove && canMove)
     && !(S.hasSkill(s, 'freeSearch') && !s.used.freeSearch && canSearch);
@@ -284,6 +284,7 @@ export function settle(state, rng) {
     else if (state.phase === 'players') {
       if (finishTurns(state)) return;
       state.phase = 'zombies';
+      state.replay = { n: state.round, steps: [] };
       addLog(state, 'Partida', 'Turno de los zombis.');
       const all = state.zombies.map(z => z.id);
       startActivation(state, all);

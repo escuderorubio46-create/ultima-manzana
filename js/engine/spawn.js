@@ -1,7 +1,7 @@
 import { SPAWN_DECK, ZOMBIES, ABOMINATIONS, zombieName, THRESHOLDS, DANGER, SURVIVORS } from './content.js';
 import { getSurvivor } from './state.js';
 import { addLog, label, gainXp, announce } from './survivor.js';
-import { startActivation, runZombiePhase } from './zombies.js';
+import { startActivation, runZombiePhase, record } from './zombies.js';
 
 export { gainXp };
 
@@ -56,6 +56,9 @@ function drawOne(state, zone, rng) {
     state.shown.at(-1).note = 'Ya hay un coloso en la mesa: se activa de nuevo.';
     addLog(state, 'Aparición', `${label(zone)}: el coloso que ya está se activa de nuevo.`);
   } else addLog(state, 'Aparición', `${label(zone)}: ${ids.length} ${name}(es)${card.kind === 'rush' ? ', ¡atacan ya!' : '.'}`);
+  if (ids.length) record(state, { from: zone, to: [], spawn: true, text: `Aparecen ${ids.length} ${name}(es) en ${label(zone)}.` });
+  const boss = state.zombies.find(q => ids.includes(q.id) && q.variant);
+  if (boss) Object.assign(state.shown.at(-1), { variant: boss.variant, note: 'Solo cae con daño 3 o con un cóctel incendiario.' });
   if (card.kind === 'rush') startActivation(state, ids);
   for (const z of state.zombies.filter(q => ids.includes(q.id) && q.variant)) addLog(state, 'Aparición', `¡${zombieName(z)}! ${ABOMINATIONS[z.variant].text}`);
   if (short) {

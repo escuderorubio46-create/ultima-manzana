@@ -42,7 +42,10 @@ test('reorganizar tras buscar es gratis, respeta límites y descarta lo omitido'
   assert.ok(reorganize(s, 'iker', { hands: ['d0'], backpack: [] }).ok);
   assert.equal(v.actionsLeft, 2);
   assert.deepEqual(s.decks.equipmentDiscard.map(c => c.id), ['bat']);
+  // Solo se tiraba una carta: la reorganización gratis sigue disponible.
   assert.ok(reorganize(s, 'iker', { hands: [], backpack: ['d0'] }).ok);
+  assert.equal(v.actionsLeft, 2);
+  assert.ok(reorganize(s, 'iker', { hands: ['d0'], backpack: [] }).ok);
   assert.equal(v.actionsLeft, 1);
 });
 test('intercambio exige misma zona', () => {

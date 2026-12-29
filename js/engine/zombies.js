@@ -1,6 +1,6 @@
 import { neighbors, distancesFrom } from './map.js';
 import { visibleZones } from './vision.js';
-import { SURVIVORS, ZOMBIES } from './content.js';
+import { SURVIVORS, ZOMBIES, maxWounds } from './content.js';
 import { getSurvivor } from './state.js';
 import { hasSkill, addLog, label, companionsOf, loseCompanion, ok, fail, zombiesIn } from './survivor.js';
 import { wound } from './combat.js';
@@ -47,6 +47,9 @@ export function startActivation(state, ids) {
   if (ids.length) state.zphase.passes.push(ids);
 }
 
+// Lo que va pasando en el turno de los zombis, para volver a verlo sobre el mapa.
+export const record = (state, step) => state.replay?.steps.push(step);
+
 export const zombiesBusy = state => state.zphase.queue.length > 0 || state.zphase.passes.length > 0;
 
 function plan(state, ids) {
@@ -77,8 +80,8 @@ function hit(state, survivor) {
     addLog(state, 'Zombis', `${name} aguanta un golpe sin herida.`);
     return;
   }
-  wound(state, survivor);
-  addLog(state, 'Zombis', `${name} recibe una herida (${survivor.wounds}/3).`);
+  if (!wound(state, survivor)) return addLog(state, 'Zombis', `El chaleco de ${name} para la herida.`);
+  addLog(state, 'Zombis', `${name} recibe una herida (${survivor.wounds}/${maxWounds(survivor.id)}).`);
 }
 
 const place = (state, ids, to) => ids.forEach(id => { const z = state.zombies.find(x => x.id === id); if (z) z.zone = to; });
@@ -93,6 +96,7 @@ export function runZombiePhase(state) {
     }
     const task = zp.queue[0];
     if (task.kind === 'attack') {
+      if (!task.told) { task.told = true; record(state, { from: task.zone, to: [], attack: true, text: `${task.count} zombi(s) atacan en ${label(task.zone)}.` }); }
       const victims = survivorsIn(state, task.zone);
       const followers = victims.flatMap(v => companionsOf(state, v.id).map(c => `c:${c.id}`));
       if (victims.length + followers.length > 1) {
@@ -109,6 +113,7 @@ export function runZombiePhase(state) {
     const share = Math.floor(ids.length / options.length);
     options.forEach((to, i) => place(state, ids.slice(i * share, (i + 1) * share), to));
     const rest = ids.slice(share * options.length);
+    record(state, { from: task.from, to: [...options], text: `${ids.length} ${ZOMBIES[type].name}(es) avanzan de ${label(task.from)} a ${options.map(label).join(' y ')}.` });
     if (options.length === 1 || !share) addLog(state, 'Zombis', `Avanzan ${ids.length} ${ZOMBIES[type].name}(es) de ${label(task.from)} a ${label(options[0])}.`);
     if (rest.length) state.pending = { kind: 'split', options: [...options], count: rest.length, ctx: { ids: rest } };
   }

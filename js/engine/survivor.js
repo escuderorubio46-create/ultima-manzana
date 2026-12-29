@@ -55,9 +55,11 @@ export function move(state, id, path) {
     : !far ? null : hasSkill(s, 'stride') && path.length === 2 ? 'stride' : can('jump', 2) ? 'jump' : can('sprint', 3) ? 'sprint' : false;
   if (how === false) return fail('No puedes correr tanto.');
   // Los niños se escabullen en un movimiento de una zona, una vez por turno.
-  const sneak = !far && !hasSkill(s, 'slip') && SURVIVORS.find(d => d.id === id).kid && !s.used.sneak && zombiesIn(state, s.zone).length > 0;
+  // Zapatillas y bote de humo valen como Escabullirse.
+  const evades = hasSkill(s, 'slip') || hasItem(s, 'boots') || Boolean(s.used.smoke);
+  const sneak = !far && !evades && SURVIVORS.find(d => d.id === id).kid && !s.used.sneak && zombiesIn(state, s.zone).length > 0;
   const escapeStep = !far && s.freeStep;
-  const slip = hasSkill(s, 'slip') || sneak || escapeStep;
+  const slip = evades || sneak || escapeStep;
   let at = s.zone;
   for (let i = 0; i < path.length; i++) {
     const n = neighbors(state.board, at).find(x => x.id === path[i]);
@@ -85,12 +87,16 @@ export function openDoor(state, id, targetZoneId) {
   if (n.edge.lock && !state.activeColors.includes(n.edge.lock)) return fail('Esa puerta verde se abre al conseguir el objetivo verde.');
   const openers = s.hands.filter(c => WEAPONS[c.key]?.opens);
   const breakIn = hasSkill(s, 'breakIn');
-  if (!openers.length && !breakIn) return fail('Necesitas en las manos algo que abra puertas.');
+  const pick = !openers.length && !breakIn && hasItem(s, 'lockpick');
+  if (!openers.length && !breakIn && !pick) return fail('Necesitas en las manos algo que abra puertas.');
   const free = breakIn && !s.used.breakIn;
   if (!free && s.actionsLeft < 1) return fail(NO_ACTIONS);
   if (free) s.used.breakIn = true; else s.actionsLeft--;
   n.edge.open = true;
-  if (!breakIn && openers.every(c => WEAPONS[c.key].noisyDoor)) addNoise(state, s.zone);
+  if (pick) {
+    const list = s.hands.some(c => c.key === 'lockpick') ? s.hands : s.backpack;
+    discard(state, list.splice(list.findIndex(c => c.key === 'lockpick'), 1));
+  } else if (!breakIn && !hasItem(s, 'oil') && openers.every(c => WEAPONS[c.key].noisyDoor)) addNoise(state, s.zone);
   const inside = [state.board.zones[targetZoneId], state.board.zones[s.zone]].find(z => z.room);
   const room = inside.building || inside.room;
   if (state.openedRooms.includes(room)) return ok();
@@ -207,8 +213,10 @@ export function reorganize(state, id, { hands = [], backpack = [] } = {}) {
   if (new Set(ids).size !== ids.length || ids.some(i => !all.some(c => c.id === i))) return fail('Esas cartas no son tuyas.');
   // Tirar cartas sin mover las demás no cuesta nada.
   const onlyDrops = !s.found.length && hands.every(i => s.hands.some(c => c.id === i)) && backpack.every(i => s.backpack.some(c => c.id === i));
-  if (s.freeReorg) s.freeReorg = false;
-  else if (!onlyDrops) {
+  if (onlyDrops) {
+    // Sigue disponible la reorganización gratis.
+  } else if (s.freeReorg) s.freeReorg = false;
+  else {
     if (s.actionsLeft < 1) return fail(NO_ACTIONS);
     s.actionsLeft--;
   }

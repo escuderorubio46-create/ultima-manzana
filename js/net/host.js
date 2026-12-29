@@ -103,6 +103,11 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       player = { id: `p${n}`, name, connected: true };
       // Si la partida ya está en marcha, no juega hasta que el anfitrión le pase un superviviente.
       room.players.push(player);
+      // Quien vuelve a la sala recupera lo que había elegido, si sigue libre.
+      // El nombre lo escribe quien entra: solo cuentan las claves propias (no «constructor»).
+      const key = name.toLowerCase();
+      for (const id of !room.state && Object.hasOwn(room.left || {}, key) ? room.left[key] : [])
+        if (!room.picks?.[id]) room.picks = togglePick(room.picks || {}, seated(), player.id, id);
     }
     seat(conn, player);
   }
@@ -190,7 +195,11 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       if (!playerId || connections.get(playerId) !== conn) return;
       connections.delete(playerId);
       if (room.state) room.players.find(p => p.id === playerId).connected = false;
-      else room.players = room.players.filter(p => p.id !== playerId);
+      else {
+        const gone = room.players.find(p => p.id === playerId);
+        room.left = { ...room.left, [gone.name.toLowerCase()]: Object.keys(room.picks || {}).filter(id => room.picks[id] === playerId) };
+        room.players = room.players.filter(p => p !== gone);
+      }
       publish();
     });
   }

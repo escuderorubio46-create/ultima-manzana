@@ -86,7 +86,7 @@ test('la carta del coloso explica por qué no aparece ninguno', () => {
   const s = setup();
   deck(s, id('colossus', 'colossus'));
   runSpawn(s, rng);
-  assert.equal(s.shown.at(-1).note, undefined);
+  assert.match(s.shown.at(-1).note, /daño 3/);
   deck(s, id('colossus', 'colossus'));
   runSpawn(s, rng);
   assert.match(s.shown.at(-1).note, /se activa/);

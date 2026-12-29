@@ -71,3 +71,35 @@ test('no se empieza con el equipo a medias', async () => {
   host.fill();
   assert.ok(host.start({ difficulty: 'easy', mission: 'salida' }).ok);
 });
+
+test('quien recarga la página en la sala recupera sus personajes', async () => {
+  const peerFactory = network();
+  let view, conn;
+  const spy = id => { const p = peerFactory(id); const connect = p.connect.bind(p); p.connect = (...a) => (conn = connect(...a)); return p; };
+  const host = createHost({ peerFactory, storage: memory(), name: 'Ana', onState: v => { view = v; } });
+  const guest = joinRoom({ peerFactory: spy, code: host.code, name: 'Beto', onState() {}, onError() {} });
+  await tick();
+  guest.pick('sara');
+  await tick();
+  conn.close();
+  await tick();
+  assert.deepEqual(view.picks, {});
+  joinRoom({ peerFactory, code: host.code, name: 'Beto', onState() {}, onError() {} });
+  await tick();
+  assert.deepEqual(view.picks, { sara: 'p2' });
+});
+
+test('un nombre como «constructor» entra en la sala sin romper nada', async () => {
+  const peerFactory = network();
+  let view, conn;
+  const spy = id => { const p = peerFactory(id); const connect = p.connect.bind(p); p.connect = (...a) => (conn = connect(...a)); return p; };
+  const host = createHost({ peerFactory, storage: memory(), name: 'Ana', onState: v => { view = v; } });
+  joinRoom({ peerFactory: spy, code: host.code, name: 'Beto', onState() {}, onError() {} });
+  await tick();
+  conn.close();
+  await tick();
+  joinRoom({ peerFactory, code: host.code, name: 'constructor', onState() {}, onError() {} });
+  await tick();
+  assert.deepEqual(view.players.map(p => p.name), ['Ana', 'constructor']);
+  assert.deepEqual(view.picks, {});
+});

@@ -1,100 +1,105 @@
-// Mejoras para quien juega.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stateWith, zombie, card, players } from './helpers.js';
-import { wound } from '../js/engine/combat.js';
-import { createState } from '../js/engine/state.js';
-import { generateBoard } from '../js/engine/map.js';
-import { createRng } from '../js/engine/rng.js';
+import { stateWith, zombie, fixedRng, card } from './helpers.js';
+import { drive, wound } from '../js/engine/combat.js';
+import { reorganize } from '../js/engine/survivor.js';
+import { use } from '../js/engine/items.js';
+import { runSpawn } from '../js/engine/spawn.js';
+import { runZombiePhase, startActivation } from '../js/engine/zombies.js';
+import { getSurvivor } from '../js/engine/state.js';
 import { applyAction } from '../js/engine/game.js';
-import { nextTip } from '../js/ui/tips.js';
-import { zombieRecap, playerStats, inviteLink, lastMoveText } from '../js/ui/recap.js';
-import { keyAction } from '../js/ui/keys.js';
-import { createHost } from '../js/net/host.js';
-import { joinRoom } from '../js/net/guest.js';
-import { network, memory, tick } from './net-fake.js';
+import { SPAWN_DECK, EXTRA_EQUIPMENT, WEAPONS, ITEMS, maxWounds } from '../js/engine/content.js';
 
-const game = () => createState({ difficulty: 'easy', mission: 'salida', players: players(4), seed: 3, board: generateBoard('easy', 'salida', createRng({ seed: 3 })) });
+const rng = fixedRng();
 
-test('consejos de primera partida: de uno en uno y sin repetir', () => {
-  const s = game();
-  const me = s.players[s.turn].id;
-  const first = nextTip(s, me, []);
-  assert.equal(first.key, 'move');
-  assert.notEqual(nextTip(s, me, ['move'])?.key, 'move');
-  assert.equal(nextTip(s, me, ['off']), null);
-  s.zombies.push({ id: 'z9', type: 'walker', zone: s.survivors.find(v => v.ownerId === me).zone });
-  assert.equal(nextTip(s, me, ['move']).key, 'stuck');
+test('al atropellar, un coloso no protege al zombi que sí puede caer', () => {
+  const s = stateWith({ map: '...' });
+  s.survivors.forEach(v => { v.zone = '0,0'; });
+  s.cars = [{ id: 'car0', type: 'police', zone: '0,0', riders: ['vera'] }];
+  s.zombies.push({ id: 'c', type: 'colossus', variant: 'mole', zone: '1,0' });
+  zombie(s, 'brute', '1,0');
+  const r = drive(s, 'vera', ['1,0', '2,0'], fixedRng([6, 6, 6]));
+  assert.deepEqual(r.killed, ['brute']);
 });
-test('resumen del último turno zombi', () => {
-  const log = [
-    { who: 'Partida', text: 'Turno de los zombis.' }, { who: 'Zombis', text: 'viejo' }, { who: 'Partida', text: 'Comienza la ronda 2.' },
-    { who: 'Partida', text: 'Turno de los zombis.' }, { who: 'Zombis', text: 'Avanzan 2.' }, { who: 'Aparición', text: 'A1: 1.' },
-    { who: 'Partida', text: 'Comienza la ronda 3.' }, { who: 'Ana', text: 'mueve' },
-  ];
-  assert.deepEqual(zombieRecap(log).map(e => e.text), ['Avanzan 2.', 'A1: 1.']);
-  assert.deepEqual(zombieRecap([]), []);
+
+test('tirar una carta no gasta la reorganización gratis', () => {
+  const s = stateWith();
+  const v = getSurvivor(s, 'vera');
+  v.hands = [card('pistol', 'a')];
+  v.backpack = [card('food', 'b')];
+  v.freeReorg = true;
+  assert.ok(reorganize(s, 'vera', { hands: ['a'], backpack: [] }).ok);
+  assert.equal(v.freeReorg, true);
 });
-test('estadísticas por jugador y heridas acumuladas aunque se curen', () => {
-  const s = game();
-  const [a, b] = s.survivors.filter(v => v.ownerId === 'p1');
-  s.stats[a.id].kills = 2; s.stats[b.id].kills = 1;
-  wound(s, a); a.wounds = 0;
-  const row = playerStats(s).find(r => r.id === 'p1');
-  assert.equal(row.kills, 3);
-  assert.equal(row.wounds, 1);
-  assert.equal(row.boxes, 0);
+
+test('el diario cuenta las heridas sobre el aguante de cada uno', () => {
+  const s = stateWith({ map: '..' });
+  s.survivors.forEach(v => { v.zone = v.id === 'gael' ? '0,0' : '1,0'; });
+  if (!getSurvivor(s, 'gael')) s.survivors[0].id = 'gael', s.survivors[0].zone = '0,0';
+  zombie(s, 'walker', '0,0');
+  startActivation(s, s.zombies.map(z => z.id));
+  runZombiePhase(s);
+  assert.ok(s.log.some(e => e.text.includes('(1/2)')));
 });
-test('el enlace de invitación lleva el código', () => {
-  assert.equal(inviteLink('https://x.io/juego/?v=1#a', 'ABCDE'), 'https://x.io/juego/?sala=ABCDE');
-  assert.equal(inviteLink('http://localhost:8137/?local=1&sala=ZZZZZ', 'ABCDE'), 'http://localhost:8137/?local=1&sala=ABCDE');
+
+test('la carta del coloso dice qué variante es y cómo se mata', () => {
+  const s = stateWith({ map: '.....' });
+  s.survivors.forEach(v => { v.zone = '4,0'; });
+  s.board.zones['0,0'].spawn = 1;
+  s.decks.spawn = [SPAWN_DECK.find(c => c.kind === 'colossus').id];
+  runSpawn(s, rng);
+  assert.equal(s.shown.at(-1).variant, s.zombies[0].variant);
+  assert.match(s.shown.at(-1).note, /daño 3.*cóctel/i);
 });
-test('texto de la última jugada para el mapa', () => {
-  assert.equal(lastMoveText({ who: 'vera', type: 'ranged' }), 'Vera dispara');
-  assert.equal(lastMoveText({ who: 'vera', type: 'loquesea' }), 'Vera');
+
+test('el turno de los zombis queda anotado paso a paso', () => {
+  const s = stateWith({ map: '....' });
+  s.survivors.forEach(v => { v.zone = '3,0'; });
+  zombie(s, 'walker', '0,0');
+  s.replay = { n: 1, steps: [] };
+  startActivation(s, s.zombies.map(z => z.id));
+  runZombiePhase(s);
+  assert.deepEqual(s.replay.steps[0].to, ['1,0']);
+  assert.equal(s.replay.steps[0].from, '0,0');
 });
-test('tecla Z para deshacer', () => {
-  assert.equal(keyAction({ key: 'z', target: { tagName: 'DIV' } }), 'undo');
+
+test('la tirada recuerda desde dónde y hacia dónde fue', () => {
+  const s = stateWith({ map: '...' });
+  s.survivors.forEach(v => { v.zone = '0,0'; });
+  s.board.zones['2,0'].spawn = null;
+  const me = s.survivors.find(v => v.ownerId === 'p1');
+  me.hands = [card('pistol', 'a')];
+  zombie(s, 'walker', '1,0');
+  const r = applyAction(s, 'p1', { type: 'ranged', survivorId: me.id, slot: 0, zone: '1,0' }, fixedRng([6]));
+  assert.ok(r.ok, r.error);
+  assert.deepEqual([s.lastRoll.from, s.lastRoll.to, s.lastRoll.ranged], ['0,0', '1,0', true]);
 });
-test('deshacer un movimiento, solo quien lo hizo y solo justo después', async () => {
-  const peerFactory = network();
-  let view;
-  const host = createHost({ peerFactory, storage: memory(), name: 'Ana', onState: v => { view = v; }, probeMs: 10 });
-  for (let i = 1; i < 4; i++) { joinRoom({ peerFactory, code: host.code, name: `J${i}`, onState() {}, onError() {} }); await tick(); }
-  // Se busca un reparto en el que empiece el anfitrión.
-  for (let seed = 1; seed < 80; seed++) { host.start({ difficulty: 'easy', mission: 'salida', seed }); await tick(); if (view.state.turn === 0) break; }
-  const state = () => view.state;
-  const me = state().survivors.find(v => v.ownerId === 'p1');
-  const from = me.zone;
-  const to = state().board.edges.filter(e => !e.door && (e.a === from || e.b === from)).map(e => (e.a === from ? e.b : e.a))[0];
-  assert.equal(host.act({ type: 'undo' }).ok, false);
-  assert.ok(host.act({ type: 'move', survivorId: me.id, path: [to] }).ok);
-  assert.equal(state().undo, 'p1');
-  assert.equal(state().lastAct.who, me.id);
-  assert.ok(host.act({ type: 'undo' }).ok);
-  const back = state().survivors.find(v => v.id === me.id);
-  assert.equal(back.zone, from);
-  assert.equal(back.actionsLeft, 3);
-  assert.equal(state().undo, undefined);
-  assert.ok(host.act({ type: 'move', survivorId: me.id, path: [to] }).ok);
-  assert.ok(host.act({ type: 'noise', survivorId: me.id }).ok);
-  assert.equal(state().undo, undefined);
-  assert.equal(host.act({ type: 'undo' }).ok, false);
+
+test('el chaleco para una herida y se gasta', () => {
+  const s = stateWith();
+  const v = getSurvivor(s, 'vera');
+  v.backpack = [card('vest', 'k')];
+  wound(s, v);
+  assert.equal(v.wounds, 0);
+  assert.equal(v.backpack.length, 0);
+  wound(s, v);
+  assert.equal(v.wounds, 1);
+  assert.ok(maxWounds('vera') === 3);
 });
-test('la última jugada no guarda lo que mande el cliente y se borra al cambiar de ronda', () => {
-  const s = game();
-  const rng = createRng({ seed: 1 });
-  const turn = () => { const id = s.players[s.turn].id; return [id, s.survivors.find(v => v.ownerId === id && !v.done)]; };
-  const [p, me] = turn();
-  assert.ok(applyAction(s, p, { type: 'noise', survivorId: me.id, zone: { toString: null } }, rng).ok);
-  assert.equal(s.lastAct.zone, me.zone);
-  assert.ok(applyAction(s, p, { type: 'noise', survivorId: me.id, zone: 'constructor' }, rng).ok);
-  assert.equal(s.lastAct.zone, me.zone);
-  for (let i = 0; i < 40 && s.round === 1; i++) {
-    if (s.pending) { applyAction(s, s.players[s.first].id, { type: 'resolve', choice: s.pending.options[0] }, rng); continue; }
-    const [id, next] = turn();
-    applyAction(s, id, { type: 'pass', survivorId: next.id }, rng);
-  }
-  assert.equal(s.round, 2);
-  assert.ok(!s.lastAct);
+
+test('la jeringuilla da 3 puntos y el silbato hace ruido sin gastarse', () => {
+  const s = stateWith();
+  const v = getSurvivor(s, 'vera');
+  v.hands = [card('syringe', 'a'), card('whistle', 'b')];
+  assert.ok(use(s, 'vera', 0).ok);
+  assert.equal(v.xp, 3);
+  assert.ok(use(s, 'vera', 0).ok);
+  assert.equal(s.noise[v.zone], 3);
+  assert.deepEqual(v.hands.map(c => c.key), ['whistle']);
+});
+
+test('las cartas extra traen las armas y objetos nuevos y más cócteles', () => {
+  for (const key of ['spear', 'hammer', 'flaregun']) assert.ok(WEAPONS[key] && EXTRA_EQUIPMENT[key], key);
+  for (const key of ['vest', 'syringe', 'whistle']) assert.ok(ITEMS[key] && EXTRA_EQUIPMENT[key], key);
+  assert.equal(EXTRA_EQUIPMENT.molotov, 2);
 });

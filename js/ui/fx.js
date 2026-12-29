@@ -1,6 +1,6 @@
 // Lo que acaba de pasar, encima del tablero: dados, turno, zombis y final de partida.
 import { h } from './dom.js';
-import { SURVIVORS, MISSIONS, SIDE, CAMPAIGN, WEAPONS, ITEMS, ZOMBIES, SPAWN_DECK, cardName, maxWounds } from '../engine/content.js';
+import { SURVIVORS, MISSIONS, SIDE, CAMPAIGN, WEAPONS, ITEMS, ZOMBIES, SPAWN_DECK, ABOMINATIONS, cardName, maxWounds } from '../engine/content.js';
 import { label } from '../engine/survivor.js';
 import { icon } from './art.js';
 import { playerStats } from './recap.js';
@@ -99,11 +99,11 @@ function carta(c) {
   }
   const card = SPAWN_DECK[c.card], extra = card.kind === 'extra';
   return h('div', { class: `fx-carta spawn ${card.kind}` }, h('small', {}, `Entra por ${label(c.zone)}`),
-    h('b', {}, card.kind === 'none' ? 'Nada' : ZOMBIES[card.type].name),
-    card.kind === 'none' ? null : icon(card.type, 56),
+    h('b', {}, card.kind === 'none' ? 'Nada' : c.variant ? ABOMINATIONS[c.variant].name : ZOMBIES[card.type].name),
+    card.kind === 'none' ? null : icon(c.variant || card.type, 56),
     c.note ? h('em', {}, c.note) : null,
     card.kind === 'rush' ? h('em', {}, '¡Atacan ya!') : extra ? h('em', {}, 'Activación extra (azul: nada)') : null,
-    extra || c.note || card.kind === 'none' ? null : h('ul', {}, Object.entries(card.n).reverse().map(([k, v]) => h('li', { class: k === c.level ? `${k} on` : k }, `${LEVELS[k]}: ${v}`))));
+    extra || c.note || card.kind === 'colossus' || card.kind === 'none' ? null : h('ul', {}, Object.entries(card.n).reverse().map(([k, v]) => h('li', { class: k === c.level ? `${k} on` : k }, `${LEVELS[k]}: ${v}`))));
 }
 
 function cards(list) {

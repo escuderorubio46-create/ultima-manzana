@@ -73,6 +73,9 @@ export const WEAPONS = {
   revolver: w('Revólver', 1, 4, 2, 0, 1, true, false, false, { ammo: 'ammo' }),
   nailgun: w('Clavadora', 3, 5, 1, 0, 1, false, false),
   crossbow: w('Ballesta', 1, 3, 2, 1, 2, false, false, false, { reload: true }),
+  spear: w('Lanza', 2, 4, 2, 0, 0, false, false, false, { reload: false }),
+  hammer: w('Martillo', 2, 4, 1, 0, 0, false, true, false, { noisyDoor: true }),
+  flaregun: w('Pistola de bengalas', 1, 4, 3, 1, 2, true, false, false, { reload: true }),
   // Armas de las cajas.
   mazo: w('Mazo de obra', 3, 4, 3, 0, 0, true, true),
   cutter: w('Cortadora radial', 5, 4, 3, 0, 0, true, true),
@@ -90,6 +93,11 @@ export const ITEMS = {
   food: { name: 'Comida', text: 'Comerla: +2 puntos' }, aaahh: { name: '¡Aaahh!' },
   medkit: { name: 'Botiquín', text: 'Cura 1 herida' }, energy: { name: 'Bebida energética', text: '+1 acción' },
   firecracker: { name: 'Petardo', text: 'Ruido a distancia' },
+  vest: { name: 'Chaleco', text: 'Para una herida' }, syringe: { name: 'Jeringuilla', text: '+3 puntos' },
+  whistle: { name: 'Silbato', text: 'Ruido en tu zona' },
+  boots: { name: 'Zapatillas', text: 'Salir entre zombis es gratis' }, smoke: { name: 'Bote de humo', text: 'Huida gratis este turno' },
+  binoculars: { name: 'Prismáticos', text: '+1 alcance' }, bandage: { name: 'Vendas', text: 'Cúrate 1 herida' },
+  oil: { name: 'Aceite', text: 'Puertas sin ruido' }, lockpick: { name: 'Ganzúa', text: 'Abre 1 puerta' },
   ammo: { name: 'Balas de sobra', text: 'Repite la tirada con armas de balas' },
   shells: { name: 'Cartuchos de sobra', text: 'Repite la tirada con armas de cartuchos' },
 };
@@ -99,7 +107,9 @@ export const STARTING = ['bat', 'crowbar', 'axe', 'pistol', 'pistol', 'pistol'];
 export const EQUIPMENT = { aaahh: 4, food: 6, chainsaw: 2, crowbar: 1, axe: 1, flashlight: 2, katana: 2, knives: 2,
   machete: 4, molotov: 4, pistol: 1, ammo: 3, shells: 3, sawedoff: 4, shotgun: 2, rifle: 2, smg: 2 };
 // Cartas que se suman al mazo con la opción «Objetos y armas extra». La comida de más evita que Salida se alargue.
-export const EXTRA_EQUIPMENT = { food: 2, shovel: 2, revolver: 2, nailgun: 2, crossbow: 1, medkit: 3, energy: 3, firecracker: 3 };
+export const EXTRA_EQUIPMENT = { food: 2, shovel: 2, revolver: 2, nailgun: 2, crossbow: 1, medkit: 3, energy: 3, firecracker: 3,
+  molotov: 2, spear: 2, hammer: 2, flaregun: 1, vest: 2, syringe: 2, whistle: 1,
+  boots: 2, smoke: 2, binoculars: 1, bandage: 3, oil: 1, lockpick: 2 };
 export const EPIC = ['mazo', 'cutter', 'golden', 'militar', 'heavy', 'twins', 'auto', 'cannon', 'harpoon'];
 export const EPIC_DECK = [...EPIC, 'aaahh', 'aaahh'];
 

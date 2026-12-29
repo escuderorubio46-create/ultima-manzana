@@ -32,7 +32,7 @@ const hearts = s => {
 const maxActions = s => 3 + s.skills.filter(k => k === 'action').length;
 
 // Cabecera: ronda, objetivo, peligro, turno y ayudas.
-export function renderTop(view, ui, { setUi }) {
+export function renderTop(view, ui, { setUi, replay }) {
   const { state, you } = view;
   const current = state.players[state.turn];
   const level = dangerLevel(state);
@@ -55,6 +55,7 @@ export function renderTop(view, ui, { setUi }) {
     h('div', { class: myTurn ? 'placa mine' : 'placa' }, state.result ? (state.result === 'won' ? '¡Victoria!' : 'Derrota') : myTurn ? '¡Te toca!' : `Turno de ${current.name}`),
     h('div', { class: 'utiles' },
       h('button', { class: 'intencion', 'aria-pressed': String(!!ui.intent), title: 'Ver hacia dónde irán los zombis. Clic derecho en una zona para señalarla a todos.', onclick: () => setUi({ intent: !ui.intent }) }, ui.intent ? 'Ocultar rutas' : 'Ver rutas'),
+      state.replay?.steps.length ? h('button', { class: 'repetir', title: 'Ver paso a paso lo que hicieron los zombis', onclick: () => replay(0) }, 'Repetir turno') : null,
       h('button', { class: 'mute', title: muted() ? 'Activar sonido' : 'Silenciar', onclick: () => { toggleMute(); setUi({}); } }, muted() ? 'Sin sonido' : 'Sonido'),
       guideButton({ title: 'Armas, objetos y zombis' }),
       drawer('help', 'ayuda', 'Ajustes',
@@ -214,6 +215,10 @@ function actions({ state }, me, ui, { send, setUi }) {
       me.hands.map((c, slot) => c.key === 'food' ? simple(c.key, 'Comer', 'use', state.mission === 'salida' ? '+2 puntos, 1 acción; deja de contar para la misión' : '+2 puntos, 1 acción', { slot })
         : c.key === 'medkit' ? simple(c.key, 'Usar botiquín', 'use', 'Cura 1 herida al más herido de tu zona, 1 acción', { slot })
         : c.key === 'energy' ? simple(c.key, 'Beber', 'use', '+1 acción, gratis', { slot })
+        : c.key === 'bandage' ? simple(c.key, 'Vendarse', 'use', 'Te curas 1 herida, gratis', { slot })
+        : c.key === 'smoke' ? simple(c.key, 'Lanzar humo', 'use', 'Este turno salir de entre zombis no cuesta, gratis', { slot })
+        : c.key === 'syringe' ? simple(c.key, 'Pincharse', 'use', '+3 puntos, 1 acción', { slot })
+        : c.key === 'whistle' ? simple(c.key, 'Tocar el silbato', 'use', 'Mucho ruido en tu zona, 1 acción. No se gasta', { slot })
         : c.key === 'firecracker' ? aim(c.key, 'Lanzar petardo', 'use', 'Hace mucho ruido en tu zona o una vecina, 1 acción', slot)
         : null),
       MISSIONS[state.mission].barricade ? aim('door', 'Tapiar puerta', 'barricade', 'Gasta una herramienta que lleves. Sin zombis, 1 acción') : null,

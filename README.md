@@ -2,7 +2,9 @@
 
 Cooperativo de zombis por turnos para 1 a 6 jugadores, pensado para jugar hablando por llamada. Siempre juegan seis supervivientes, repartidos entre quienes haya.
 
-Con la opción **Objetos y armas extra** (activada por defecto) se suman al mazo pala, revólver, clavadora, ballesta, botiquín, bebida energética, petardo y 2 cartas de comida. Desmarcada, se juega con el mazo de 45 cartas.
+Con la opción **Objetos y armas extra** (activada por defecto) se suman al mazo pala, lanza, martillo, revólver, clavadora, ballesta, pistola de bengalas (daño 3), botiquín, bebida energética, petardo, chaleco, jeringuilla, silbato, zapatillas, bote de humo, prismáticos, vendas, aceite, ganzúa, 2 cócteles incendiarios y 2 cartas de comida. Desmarcada, se juega con el mazo de 45 cartas.
+
+Tras el turno de los zombis, el botón **Repetir turno** lo vuelve a enseñar paso a paso sobre el mapa. Los disparos, los golpes y las bajas se animan.
 
 ## Jugar
 
