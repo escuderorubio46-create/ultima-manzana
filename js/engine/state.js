@@ -4,7 +4,7 @@ import { createRng } from './rng.js';
 export function createState({ difficulty, mission, players, seed, board, team = SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign = null, options = {} }) {
   const chosen = [...new Set(team)].map(id => SURVIVORS.find(s => s.id === id));
   if (team.length !== TEAM_SIZE || chosen.length !== TEAM_SIZE || chosen.includes(undefined)) throw new Error('Elige seis supervivientes distintos.');
-  if (players.length < 4 || players.length > 6) throw new Error('La partida es de 4 a 6 jugadores.');
+  if (players.length < 1 || players.length > 6) throw new Error('La partida es de 1 a 6 jugadores.');
   const state = {
     difficulty, mission, board, nextId: 0, options: { ...options },
     players: structuredClone(players),

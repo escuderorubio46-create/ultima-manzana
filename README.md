@@ -1,6 +1,6 @@
 # Última Manzana
 
-Cooperativo de zombis por turnos para 4 a 6 jugadores, pensado para jugar hablando por llamada.
+Cooperativo de zombis por turnos para 1 a 6 jugadores, pensado para jugar hablando por llamada. Siempre juegan seis supervivientes, repartidos entre quienes haya.
 
 ## Jugar
 

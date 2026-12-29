@@ -18,8 +18,12 @@ test('estado inicial de cada superviviente', () => {
     assert.equal(v.zone, '0,0');
   }
 });
-test('menos de 4 o más de 6 jugadores falla', () => {
-  assert.throws(() => stateWith({ nPlayers: 3 }));
+test('se juega de 1 a 6: los seis supervivientes se reparten', () => {
+  for (let n = 1; n <= 6; n++) {
+    const owners = new Set(stateWith({ nPlayers: n }).survivors.map(v => v.ownerId));
+    assert.equal(owners.size, n);
+  }
+  assert.throws(() => stateWith({ nPlayers: 0 }));
   assert.throws(() => stateWith({ nPlayers: 7 }));
 });
 test('rng reproducible y reanudable', () => {

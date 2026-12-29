@@ -11,7 +11,7 @@ export function renderEntry(root, { create, join, resume }) {
   root.replaceChildren(h('div', { class: 'lobby' },
     h('h1', {}, 'Última Manzana'),
     h('div', { class: 'who' }, ['vera', 'bruno', 'nadia', 'teo', 'lola', 'iker'].map(k => icon(k, 78))),
-    h('p', { class: 'muted' }, 'Cooperativo de zombis para 4 a 6 jugadores.'),
+    h('p', { class: 'muted' }, 'Cooperativo de zombis para 1 a 6 jugadores.'),
     name,
     h('button', { onclick: withName(create) }, 'Crear sala'),
     code,
@@ -50,9 +50,8 @@ export function renderLobby(root, view, { start }) {
   function refresh() {
     SURVIVORS.forEach((s, i) => picks[i].classList.toggle('on', chosen.team.includes(s.id)));
     teamTitle.textContent = `Equipo: ${chosen.team.length} de ${TEAM_SIZE}`;
-    const missing = 4 - view.players.length;
-    startButton.disabled = missing > 0 || chosen.team.length !== TEAM_SIZE;
-    startButton.textContent = missing > 0 ? `Faltan ${missing} jugadores` : chosen.team.length !== TEAM_SIZE ? 'Elige seis supervivientes' : 'Empezar';
+    startButton.disabled = chosen.team.length !== TEAM_SIZE;
+    startButton.textContent = chosen.team.length !== TEAM_SIZE ? 'Elige seis supervivientes' : 'Empezar';
   }
   refresh();
   root.replaceChildren(h('div', { class: host ? 'lobby wide' : 'lobby' },

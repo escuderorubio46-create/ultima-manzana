@@ -6,6 +6,8 @@ import { applyAction } from '../js/engine/game.js';
 import { createState } from '../js/engine/state.js';
 import { generateBoard } from '../js/engine/map.js';
 import { createRng } from '../js/engine/rng.js';
+import { createHost } from '../js/net/host.js';
+import { network, memory } from './net-fake.js';
 import { companionsOf } from '../js/engine/survivor.js';
 
 const get = (s, id) => s.survivors.find(v => v.id === id);
@@ -104,4 +106,21 @@ test('la tirada dice qué número hacía falta', () => {
   zombie(s, 'walker', '1,0');
   assert.ok(act(s, { type: 'ranged', slot: 0, zone: '1,0' }, [3]).ok);
   assert.equal(s.lastRoll.need, 4);
+});
+
+test('una sola persona puede crear sala, empezar y completar una ronda', () => {
+  const host = createHost({ peerFactory: network(), storage: memory(), name: 'Sola', onState() {} });
+  assert.ok(host.start({ difficulty: 'easy', mission: 'salida', seed: 2 }).ok);
+  for (const id of ['vera', 'bruno', 'nadia', 'teo', 'lola', 'iker']) assert.ok(host.act({ type: 'pass', survivorId: id }).ok, id);
+});
+
+test('no se pueden duplicar herramientas escribiendo la misma ficha de dos formas', () => {
+  for (const give of [['t:1', 't:01'], ['t:1', 't:1.0'], ['t:1', 't: 1']]) {
+    const s = barricades();
+    const vera = get(s, 'vera');
+    get(s, 'bruno').zone = vera.zone;
+    vera.tools = 1;
+    assert.equal(act(s, { type: 'trade', otherId: 'bruno', give, take: [] }).ok, false, give.join(' '));
+    assert.equal(get(s, 'vera').tools, 1);
+  }
 });

@@ -227,7 +227,7 @@ export function trade(state, id, otherId, { give = [], take = [] } = {}) {
   if (!unique(give) || !unique(take)) return fail('Esas cartas no están disponibles.');
   // Las fichas de acompañante (c:) y de herramienta (t:) se intercambian como cartas, sin ocupar hueco.
   const owns = (p, i) => (i.startsWith('c:') ? companionsOf(state, p.id).some(c => `c:${c.id}` === i)
-    : i.startsWith('t:') ? Number(i.slice(2)) >= 1 && Number(i.slice(2)) <= (p.tools || 0)
+    : i.startsWith('t:') ? /^t:[1-9]\d*$/.test(i) && Number(i.slice(2)) <= (p.tools || 0)
     : [...p.hands, ...p.backpack].some(c => c.id === i));
   if (!give.every(i => owns(s, i)) || !take.every(i => owns(o, i))) return fail('Esas cartas no están disponibles.');
   const cards = list => list.filter(i => !/^[ct]:/.test(i));
@@ -349,7 +349,7 @@ export function barricade(state, id, targetZone) {
   const s = getSurvivor(state, id);
   const n = neighbors(state.board, s.zone).find(x => x.id === targetZone);
   if (!n?.edge.broken || n.edge.barred) return fail('Ahí no hay una puerta rota.');
-  if (!s.tools) return fail('Necesitas llevar una herramienta.');
+  if (!(s.tools > 0)) return fail('Necesitas llevar una herramienta.');
   if (zombiesIn(state, s.zone).length) return fail('Primero hay que limpiar de zombis.');
   if (s.actionsLeft < 1) return fail(NO_ACTIONS);
   s.actionsLeft--;

@@ -215,7 +215,6 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       return { ok: true };
     },
     start({ difficulty, mission, team, options, campaign = false, seed = Math.floor(Math.random() * 2 ** 31) }) {
-      if (room.players.length < 4) return { ok: false, error: 'Hacen falta al menos 4 jugadores.' };
       if (campaign) mission = CAMPAIGN[0];
       const board = generateBoard(difficulty, mission, createRng({ seed }));
       room.undo = null;
