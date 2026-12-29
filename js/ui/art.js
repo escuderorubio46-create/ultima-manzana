@@ -15,11 +15,40 @@ const person = (shirt, ...extra) => [
 const DEAD = '#8fbf5a';
 const eyes = (y, dx = 2.3) => [circle(12 - dx, y, 1.3, '#fff4a3'), circle(12 + dx, y, 1.3, '#fff4a3')];
 
+// Recortada en estilo pegatina, como las demás armas: reborde blanco, dos cañones cortos y culata serrada.
+const SAWEDOFF = (() => {
+  const top = 'M8 8.8 L23.8 8.8 L23.8 10.9 L8 10.9 Z', under = 'M8 10.9 L23.8 10.9 L23.8 13 L8 13 Z';
+  const stock = 'M8.6 9 C6 9.2 3 11.4 0.4 15.4 L3 18.6 C4.8 16 7 14.4 10.4 13.6 Z';
+  const forend = 'M13.6 13 L19.8 13 C19.8 14.4 19 15.2 17.6 15.2 L15 15.2 C14.1 14.8 13.6 14 13.6 13 Z';
+  const tilt = ([tag, props]) => [tag, { ...props, transform: 'rotate(-28 12 12)' }];
+  return [
+    ...[top, under, stock, forend].map(d => path(d, '#fff', '#fff', 3)),
+    path(stock, '#b06a30'), line('M2.6 15.8 C4.4 13.6 6 12.2 7.8 11.6', '#dc9a5c', 0.9),
+    path(top, '#c3ccd8', INK, 1.1), path(under, '#8792a3', INK, 1.1),
+    path('M8 8.6 L11.6 8.6 L11.6 13.8 L8 13.8 Z', '#4a515c', INK, 1.1), path(forend, '#8a5126', INK, 1.1),
+    line('M22.6 9 L22.6 12.8', INK, 1), line('M8.6 14.2 C8.4 17.2 12.4 17 12 13.9', INK, 1.1),
+    line('M10.2 14 L9.8 15.6', INK, 0.9),
+  ].map(tilt);
+})();
+
+// Katana en el mismo estilo de pegatina: hoja curva, guarda dorada y empuñadura trenzada.
+const KATANA = (() => {
+  const blade = 'M8.2 14.4 C13 10.8 17.4 6.6 22.6 1.4 C21.8 6.4 16.6 12.6 10 16.6 Z';
+  const grip = 'M7.4 14.6 L9.8 17 L3.8 23 L1.4 20.6 Z';
+  return [
+    path(blade, '#fff', '#fff', 3), path(grip, '#fff', '#fff', 3), line('M6 12.6 L11.8 18.4', '#fff', 4),
+    path(blade, '#dfe6ee', INK, 1.1), line('M9.6 15 C14.2 11.6 18 8 20.8 4.4', '#98a4b3', 0.9),
+    path(grip, '#2a2a31', INK, 1.1), line('M6.4 16.4 L7.8 19 M5 17.8 L6.4 20.4 M3.4 19.4 L4.8 22', '#c8382e', 0.9),
+    line('M6 12.6 L11.8 18.4', INK, 3), line('M6 12.6 L11.8 18.4', '#e0b32a', 1.6),
+  ];
+})();
+
 export const ART = {
   gael: person('#d9602f', path('M6 5 C7 1 17 1 18 5 L21 6 L6 6 Z', '#2f6fb0')),
   luna: person('#8a5ad9', path('M6 9 C5 1 19 1 18 9 C16 5 8 5 6 9 Z', '#5a3418'), circle(5.5, 9, 2, '#5a3418'), circle(18.5, 9, 2, '#5a3418')),
-  katana: [line('M4 20 L20 4', '#d8dde3', 2.6), line('M4 20 L8 16', '#1a1a1e', 4), line('M6.5 15 L9 17.5', '#c9a227', 2.4)],
-  sawedoff: [rect(3, 8, 14, 3, '#59606b'), rect(3, 11.5, 14, 3, '#59606b'), path('M16 8 L22 9 L20 18 L16 17 Z', '#8a5a2b')],
+  katana: KATANA,
+  sawedoff: SAWEDOFF, cannon: SAWEDOFF,
+  luck: [rect(3, 3, 18, 18, '#f4f1e8', 4), ...[[8, 8], [16, 8], [12, 12], [8, 16], [16, 16]].map(([x, y]) => circle(x, y, 1.7, INK, 'none'))],
   ammo: [rect(3, 9, 18, 12, '#8a6d2f', 2), rect(6, 3, 3, 8, '#e0b84c', 1.5), rect(10.5, 3, 3, 8, '#e0b84c', 1.5), rect(15, 3, 3, 8, '#e0b84c', 1.5)],
   shells: [rect(3, 13, 18, 8, '#4d5a2f', 2), rect(5, 3, 4, 11, '#c8382e', 1.5), rect(10, 3, 4, 11, '#c8382e', 1.5), rect(15, 3, 4, 11, '#c8382e', 1.5)],
   objective: [rect(3, 3, 18, 18, '#b3261e', 3), line('M8 8 L16 16 M16 8 L8 16', '#fff4dc', 3.5)],
@@ -138,7 +167,7 @@ export const ICON_CELLS = Object.fromEntries([
 ]);
 
 // Las armas de caja usan el dibujo de su pariente.
-const ALIAS = { tools: 'part', mazo: 'crowbar', cutter: 'chainsaw', golden: 'machete', militar: 'rifle', heavy: 'smg', twins: 'pistol', auto: 'shotgun', cannon: 'shotgun', harpoon: 'rifle' };
+const ALIAS = { tools: 'part', mazo: 'crowbar', cutter: 'chainsaw', golden: 'machete', militar: 'rifle', heavy: 'smg', twins: 'pistol', auto: 'shotgun', harpoon: 'rifle' };
 for (const [key, like] of Object.entries(ALIAS)) ICON_CELLS[key] = ICON_CELLS[like];
 
 export function drawing(key, attrs = {}) {

@@ -8,12 +8,13 @@ import { dangerLevel } from '../engine/spawn.js';
 import { deciderId } from '../engine/game.js';
 import { label, carOf } from '../engine/survivor.js';
 import { icon } from './art.js';
+import { guideButton } from './guide.js';
 import { muted, toggleMute, volume, setVolume } from './fx.js';
 import { textSize, setTextSize, seenTips, seeTip } from './prefs.js';
 import { odds, oddsText } from './odds.js';
 import { nextTip } from './tips.js';
 import { zombieRecap } from './recap.js';
-import { placements, toReorganize, meleeNeedsAim } from './plan.js';
+import { placements, toReorganize, swapIn, saveLabel, meleeNeedsAim } from './plan.js';
 import { backSlots, hasSkill, companionsOf, exposed } from '../engine/survivor.js';
 
 const def = id => SURVIVORS.find(d => d.id === id);
@@ -55,7 +56,8 @@ export function renderTop(view, ui, { setUi }) {
     h('div', { class: 'utiles' },
       h('button', { class: 'intencion', 'aria-pressed': String(!!ui.intent), title: 'Ver hacia dónde irán los zombis. Clic derecho en una zona para señalarla a todos.', onclick: () => setUi({ intent: !ui.intent }) }, ui.intent ? 'Ocultar rutas' : 'Ver rutas'),
       h('button', { class: 'mute', title: muted() ? 'Activar sonido' : 'Silenciar', onclick: () => { toggleMute(); setUi({}); } }, muted() ? 'Sin sonido' : 'Sonido'),
-      drawer('help', 'ayuda', 'Ayuda y ajustes',
+      guideButton({ title: 'Armas, objetos y zombis' }),
+      drawer('help', 'ayuda', 'Ajustes',
         settings(setUi),
         h('div', { class: 'legend' }, [...Object.entries(ZOMBIES).map(([k, z]) => [k, z.name]), ['spawn', 'salen zombis'], ['noise', 'ruido'], ['start', 'inicio'], ['exit', 'salida'],
           ['objective', 'caja objetivo'], ['food', 'comida'], ['generator', 'generador'], ['part', 'pieza'], ['civilian', 'vecino'], ['nest', 'nido'], ['crate', 'caja']].map(([k, text]) => h('span', {}, icon(k, 24), text))),
@@ -95,7 +97,7 @@ const stats = key => {
   const w = WEAPONS[key];
   if (!w) return h('span', { class: 'stats solo' }, key === 'flashlight' ? 'Busca 2 cartas' : key === 'molotov' ? 'Arrasa una zona' : ITEMS[key].text || 'Provisiones');
   return h('span', { class: 'stats' },
-    [['Dados', w.dice], ['Acierta', `${w.acc}+`], ['Daño', w.dmg], ['Alcance', w.max ? `${w.min}-${w.max}` : 'CaC']].map(([k, v]) => h('span', {}, h('small', {}, k), h('b', {}, String(v)))),
+    [['Dados', w.dice], ['Acierta', `${w.acc}+`], ['Daño', w.dmg], ['Alcance', w.max ? `${w.min}-${w.max}` : 'Cuerpo']].map(([k, v]) => h('span', {}, h('small', {}, k), h('b', {}, String(v)))),
     h('span', { class: 'rasgos' }, w.opens ? h('i', { title: 'Abre puertas' }, icon('door', 18), 'abre') : null,
       w.dual ? h('i', { title: 'Dual: dos iguales en las manos atacan juntas' }, '×2 dual') : null,
       w.noisy ? h('em', {}, 'ruidosa') : null,
@@ -239,9 +241,22 @@ function inventory(state, me, ui, send, setUi) {
   const choices = ui.choices[me.id] ||= {};
   const plan = placements(me, choices);
   const next = toReorganize(me, choices);
-  const changed = mine.some(c => choices[c.id]) || me.found.length > 0;
-  const place = c => h('select', { 'aria-label': `Dónde va ${cardName(c.key)}`, onchange: e => { choices[c.id] = e.target.value; setUi({}); } },
-    [['hands', 'Mano'], ['backpack', 'Mochila'], ['drop', 'Tirar']].map(([v, text]) => h('option', { value: v, selected: plan[c.id] === v }, text)));
+  const now = placements(me, {});
+  const changed = mine.some(c => plan[c.id] !== now[c.id]) || me.found.length > 0;
+  // Con las manos llenas, equipar pide decir por cuál se cambia.
+  const inHands = mine.filter(c => plan[c.id] === 'hands');
+  const place = c => {
+    const at = plan[c.id], full = at !== 'hands' && inHands.length >= 2;
+    const options = [
+      ...(full ? inHands.map(o => [`swap:${o.id}`, `Equipar por ${cardName(o.key)}`]) : [['hands', at === 'hands' ? 'En la mano' : 'Equipar']]),
+      ['backpack', at === 'backpack' ? 'En la mochila' : 'A la mochila'], ['drop', 'Tirar']];
+    return h('select', { 'aria-label': `Dónde va ${cardName(c.key)}`, onchange: e => {
+      const v = e.target.value;
+      ui.choices[me.id] = v.startsWith('swap:') ? swapIn(me, choices, c.id, v.slice(5)) : { ...choices, [c.id]: v };
+      setUi({});
+    } }, options.map(([v, text]) => h('option', { value: v, selected: at === v }, text)));
+  };
+  const save = next && saveLabel(me, choices);
   const partners = state.survivors.filter(x => x !== me && !x.escaped && x.zone === me.zone);
   const partner = partners.find(x => x.id === ui.partner) || partners[0];
   const tools = p => Array.from({ length: p.tools || 0 }, (_, i) => ({ id: `t:${i + 1}`, key: 'tools', name: 'Herramientas' }));
@@ -253,10 +268,11 @@ function inventory(state, me, ui, send, setUi) {
   const take = ui.take.filter(id => theirs.some(c => c.id === id));
   return h('div', {},
     me.found.length ? h('div', { class: 'halladas' }, me.found.map(c => carta(c, 'mano', place(c)))) : null,
-    equipo(me, place),
     me.found.length ? h('div', { class: 'muted' }, 'Sin hueco: decide qué guardas antes de hacer otra cosa.') : null,
-    changed ? h('button', { disabled: !next, onclick: () => { ui.choices[me.id] = {}; send({ type: 'reorganize', survivorId: me.id, ...next }); } },
-      next ? 'Guardar equipo' : 'No cabe: 2 en manos y 3 en mochila') : null,
+    // El botón va encima de las cartas para que se vea sin bajar.
+    changed ? h('button', { class: 'confirmar', disabled: !save, onclick: () => { ui.choices[me.id] = {}; send({ type: 'reorganize', survivorId: me.id, ...next }); } },
+      save || (next ? 'Sin acciones para cambiar el equipo' : `No cabe: 2 en manos y ${backSlots(me)} en mochila`)) : null,
+    equipo(me, place),
     partner ? h('details', { open: ui.trading, ontoggle: e => { ui.trading = e.target.open; } }, h('summary', {}, icon('trade', 26), 'Intercambiar (1 acción)'),
       h('select', { onchange: e => setUi({ partner: e.target.value, give: [], take: [] }) },
         partners.map(x => h('option', { value: x.id, selected: x.id === partner.id }, def(x.id).name))),

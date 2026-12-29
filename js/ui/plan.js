@@ -17,3 +17,23 @@ export function toReorganize(me, choices) {
 
 export const meleeNeedsAim = (state, me) => me.hands.some(c => WEAPONS[c.key]?.max === 0)
   && state.zombies.some(z => z.zone === me.zone);
+
+// La carta entra en la mano por otra: la que sale ocupa su sitio. Si venía de la búsqueda, va a la mochila, y si no cabe, se tira.
+export function swapIn(me, choices, id, outId) {
+  const from = placements(me, choices)[id];
+  const next = { ...choices, [id]: 'hands' };
+  const back = Object.values({ ...placements(me, next), [outId]: 'drop' }).filter(p => p === 'backpack').length;
+  next[outId] = from === 'drop' ? (back < backSlots(me) ? 'backpack' : 'drop') : from;
+  return next;
+}
+
+// Texto del botón que confirma, con su coste; null si no quedan acciones para hacerlo.
+export function saveLabel(me, choices) {
+  const plan = placements(me, choices);
+  const stays = (cards, place) => cards.every(c => plan[c.id] === place || plan[c.id] === 'drop');
+  const onlyDrops = !me.found.length && stays(me.hands, 'hands') && stays(me.backpack, 'backpack');
+  const equips = [...me.backpack, ...me.found].some(c => plan[c.id] === 'hands');
+  if (onlyDrops) return 'Tirar (gratis)';
+  if (!me.freeReorg && me.actionsLeft < 1) return null;
+  return `${equips ? 'Equipar' : 'Guardar cambios'} (${me.freeReorg ? 'gratis' : '1 acción'})`;
+}

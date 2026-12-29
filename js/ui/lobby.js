@@ -1,7 +1,9 @@
 import { h } from './dom.js';
 import { icon } from './art.js';
+import { guideButton } from './guide.js';
 import { inviteLink } from './recap.js';
-import { DIFFICULTY, MISSIONS, SURVIVORS, TEAM_SIZE, SKILLS, ABOMINATIONS } from '../engine/content.js';
+import { DIFFICULTY, MISSIONS, SURVIVORS, TEAM_SIZE, SKILLS, SKILL_HELP, ABOMINATIONS, maxWounds } from '../engine/content.js';
+import { ROLES, roleOf, teamRoles } from './roles.js';
 
 export function renderEntry(root, { create, join, resume }) {
   const name = h('input', { placeholder: 'Tu nombre', maxlength: 20, value: localStorage.getItem('um-name') || '' });
@@ -17,6 +19,7 @@ export function renderEntry(root, { create, join, resume }) {
     code,
     h('button', { class: 'quiet', onclick: withName(n => code.value.trim() ? join(n, code.value.trim().toUpperCase()) : code.focus()) }, 'Unirse'),
     saved ? h('button', { class: 'quiet', onclick: () => resume(saved) }, `Retomar mi partida (${saved})`) : null,
+    guideButton({ class: 'quiet' }),
   ));
 }
 
@@ -43,18 +46,34 @@ export function renderLobby(root, view, { start }) {
       if (!chosen.colossi.length) { chosen.colossi = [k]; e.target.checked = true; }
     } }), ` ${a.name.replace('coloso', '').trim() || 'normal'}`)));
   const teamTitle = h('h3', {});
-  const picks = SURVIVORS.map(s => h('button', { class: 'pick', title: `${s.name}, ${s.job}: ${SKILLS[s.skill]}`, onclick: () => {
-    chosen.team = chosen.team.includes(s.id) ? chosen.team.filter(id => id !== s.id) : [...chosen.team, s.id].slice(-TEAM_SIZE);
-    refresh();
-  } }, icon(s.id, 64), h('span', {}, s.name)));
+  const summary = h('div', { class: 'papeles' });
+  const picks = SURVIVORS.map(s => {
+    const role = ROLES[roleOf(s.id)];
+    const later = list => list.map(k => SKILLS[k]).join(' o ');
+    return h('button', { class: 'pick', style: `--rol:${role.color}`, title: `Al subir de nivel: +1 acción; después ${later(s.orange)}; por último ${later(s.red)}.`, onclick: () => {
+      chosen.team = chosen.team.includes(s.id) ? chosen.team.filter(id => id !== s.id) : [...chosen.team, s.id].slice(-TEAM_SIZE);
+      refresh();
+    } },
+    h('span', { class: 'cara' }, icon(s.id, 62), h('b', {}, s.name), h('small', {}, s.job)),
+    h('span', { class: 'sabe' },
+      h('span', { class: 'rol' }, icon(role.icon, 22), role.name),
+      h('b', {}, SKILLS[s.skill]),
+      h('small', {}, SKILL_HELP[s.skill]),
+      h('small', { class: 'vidas', title: `Aguanta ${maxWounds(s.id)} heridas` }, Array.from({ length: maxWounds(s.id) }, () => icon('heart', 13)))));
+  });
   function refresh() {
-    SURVIVORS.forEach((s, i) => picks[i].classList.toggle('on', chosen.team.includes(s.id)));
+    SURVIVORS.forEach((s, i) => {
+      const on = chosen.team.includes(s.id);
+      picks[i].classList.toggle('on', on);
+      picks[i].setAttribute('aria-pressed', on);
+    });
+    summary.replaceChildren(...teamRoles(chosen.team).map(r => h('span', { class: r.count ? '' : 'falta', style: `--rol:${r.color}` }, icon(r.icon, 22), `${r.name} ${r.count}`)));
     teamTitle.textContent = `Equipo: ${chosen.team.length} de ${TEAM_SIZE}`;
     startButton.disabled = chosen.team.length !== TEAM_SIZE;
     startButton.textContent = chosen.team.length !== TEAM_SIZE ? 'Elige seis supervivientes' : 'Empezar';
   }
   refresh();
-  root.replaceChildren(h('div', { class: host ? 'lobby wide' : 'lobby' },
+  const room = [
     h('h2', {}, 'Sala'),
     h('div', { class: 'code' }, view.code),
     h('p', { class: 'muted' }, 'Pasa este código a tus amigos o envíales el enlace.'),
@@ -64,7 +83,11 @@ export function renderLobby(root, view, { start }) {
       catch { button.textContent = link; }
     } }, 'Copiar enlace de invitación'),
     h('ul', {}, view.players.map(p => h('li', {}, p.name + (p.id === view.you ? ' (tú)' : '')))),
-    host ? [difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, colossi, mode('dark', ' Más difícil: en zonas oscuras se dispara solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios'), teamTitle, h('div', { class: 'team' }, picks), startButton]
-      : h('p', {}, 'Esperando a que el anfitrión empiece…'),
-  ));
+    guideButton({ class: 'quiet' }),
+  ];
+  root.replaceChildren(host
+    ? h('div', { class: 'lobby wide' },
+      h('div', { class: 'opciones-sala' }, room, difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, colossi, mode('dark', ' Más difícil: en zonas oscuras se dispara solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios')),
+      h('div', { class: 'eleccion' }, teamTitle, summary, h('div', { class: 'team' }, picks), startButton))
+    : h('div', { class: 'lobby' }, room, h('p', {}, 'Esperando a que el anfitrión empiece…')));
 }

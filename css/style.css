@@ -45,8 +45,8 @@ h1, h2, h3, .code { font-family:Bahnschrift,'Arial Narrow',system-ui,sans-serif;
 .lobby h1 { font-size:46px; line-height:1; text-align:center; color:#ffd9a0; text-shadow:0 3px 0 #0b2a33; }
 .lobby .who { display:grid; grid-template-columns:repeat(4,78px); justify-content:center; gap:8px; }
 .lobby { border:1px solid #6b5432; box-shadow:0 18px 50px rgba(0,0,0,.65); background:rgba(17,24,31,.94); }
-.lobby > button { padding:10px; font-size:15px; }
-.lobby > button:not(:disabled) { background:#8a5a17; border-color:#e0a33a; }
+.lobby > button, .eleccion > button { padding:10px; font-size:15px; }
+.lobby > button:not(:disabled), .eleccion > button:not(:disabled) { background:#8a5a17; border-color:#e0a33a; }
 .survivor { min-width:210px; border-top-width:4px; }
 
 /* Pantalla de partida */
@@ -79,10 +79,18 @@ h1, h2, h3, .code { font-family:Bahnschrift,'Arial Narrow',system-ui,sans-serif;
 button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 
-.lobby.wide { max-width:520px; top:3vh; }
-.team { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
-.pick { display:flex; flex-direction:column; align-items:center; gap:3px; padding:5px 2px; opacity:.45; filter:grayscale(.8); }
-.pick.on { opacity:1; filter:none; background:#2c2413; border-color:var(--accent); }
+.team { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.pick { display:grid; grid-template-columns:66px minmax(0,1fr); gap:8px; align-items:start; padding:7px; text-align:left; border-width:2px; border-left:6px solid var(--rol); }
+.pick > span { display:flex; flex-direction:column; gap:2px; }
+.pick .cara { align-items:center; }
+.pick small { font-size:11px; line-height:1.25; color:var(--muted); font-weight:400; }
+.pick .rol { display:flex; align-items:center; gap:5px; font:700 17px Bahnschrift,sans-serif; color:var(--rol); }
+.pick .vidas { display:flex; gap:2px; }
+.pick:not(.on) .cara, .pick:not(.on) .sabe { opacity:.55; }
+.pick.on { background:#2c2413; border-color:var(--accent); border-left-color:var(--rol); }
+.papeles { display:flex; flex-wrap:wrap; gap:6px; }
+.papeles span { display:flex; align-items:center; gap:4px; padding:3px 8px; border:1px solid var(--rol); border-radius:20px; font-size:13px; }
+.papeles .falta { opacity:.4; border-style:dashed; }
 
 /* Tres columnas: equipo, tablero a toda la altura y acciones */
 .game { grid-template-columns:200px minmax(0,1fr) 330px; grid-template-rows:minmax(0,1fr); }
@@ -96,7 +104,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
 .survivor select { background:transparent; border-color:transparent; color:var(--muted); }
 .survivor select:hover { border-color:#454d5a; }
 .lobby .who { grid-template-columns:repeat(3,78px); }
-.lobby > button.quiet:not(:disabled) { background:#222b35; border-color:#454d5a; }
+.lobby > button.quiet:not(:disabled), .opciones-sala > button.quiet:not(:disabled) { background:#222b35; border-color:#454d5a; }
 .side .act { width:auto; }
 .side .box > .row { display:grid; grid-template-columns:repeat(3,1fr); }
 .target { fill:#e0a33a33; stroke:#ffc457; stroke-width:4; stroke-dasharray:9 6; animation:march 1s linear infinite; }
@@ -113,11 +121,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
 .survivor select { grid-column:2; width:82px; align-self:end; margin:0; font-size:11px; }
 .survivor .who .icon { width:36px; }
 .cards { gap:4px; }
-.lobby.wide { top:1vh; gap:7px; padding:16px 24px; }
+.lobby.wide { top:1vh; max-width:1120px; width:96vw; max-height:96vh; overflow:auto; display:grid; grid-template-columns:300px minmax(0,1fr); gap:20px; padding:16px 24px; }
+.opciones-sala, .eleccion { display:flex; flex-direction:column; gap:7px; min-width:0; }
+.eleccion h3 { margin:0; }
+@media (max-width:860px) { .lobby.wide { grid-template-columns:1fr; } .team { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .lobby.wide ul { display:flex; flex-wrap:wrap; gap:4px 22px; margin:0; }
 .lobby.wide p { margin:0; }
 .lobby.wide .code { font-size:28px; }
-.lobby.wide .pick .icon { width:54px; height:54px; }
+.lobby.wide .pick .cara .icon { width:62px; height:62px; }
 
 .fx { position:fixed; inset:0; pointer-events:none; z-index:20; }
 .fx > div { position:absolute; left:50%; transform:translateX(-50%); animation:pop .25s ease-out; }

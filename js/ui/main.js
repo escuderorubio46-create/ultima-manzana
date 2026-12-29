@@ -144,7 +144,7 @@ function host(start) {
 
 addEventListener('keydown', e => {
   const wanted = keyAction(e);
-  if (!wanted || !view?.state) return;
+  if (!wanted || !view?.state || document.querySelector('dialog[open]')) return;
   if (wanted === 'cancel') return setUi({ mode: null });
   const button = root.querySelector(`[data-key="${wanted}"]:not(:disabled)`);
   if (button) { e.preventDefault(); button.click(); }
