@@ -8,9 +8,12 @@ import { survivorStats } from './recap.js';
 const nameOf = id => SURVIVORS.find(d => d.id === id).name;
 
 export function news(prev, next, you) {
-  if (!prev) return { roll: null, turn: false, hurt: [], horde: [], cards: [], levels: [] };
+  if (!prev) return { roll: null, door: null, turn: false, hurt: [], horde: [], cards: [], levels: [] };
   const mine = st => !st.result && st.players[st.turn]?.id === you;
+  const shut = e => !prev.board.edges.find(p => p.a === e.a && p.b === e.b)?.open;
+  const opened = next.board.edges.find(e => e.door && e.open && shut(e));
   return {
+    door: opened ? opened.how || 'palanca' : null,
     roll: next.lastRoll && next.lastRoll.seq !== prev.lastRoll?.seq ? next.lastRoll : null,
     turn: mine(next) && (!mine(prev) || prev.round !== next.round),
     cards: (next.shown || []).filter(c => c.n > (prev.shown?.at(-1)?.n || 0)).map(c => c.who ? { ...c, who: nameOf(c.who) } : c),
@@ -31,7 +34,6 @@ export const toggleMute = () => localStorage.setItem('um-mute', muted() ? '0' : 
 
 // Sonidos sintetizados: [frecuencia, duración, retardo, forma].
 const SOUNDS = {
-  dice: [[320, 0.05, 0, 'square'], [260, 0.05, 0.08, 'square'], [380, 0.06, 0.16, 'square']],
   turn: [[523, 0.14, 0, 'triangle'], [784, 0.22, 0.14, 'triangle']],
   hurt: [[110, 0.35, 0, 'sawtooth']],
   horde: [[85, 0.6, 0, 'sawtooth'], [68, 0.7, 0.3, 'sawtooth']],
@@ -40,12 +42,50 @@ const SOUNDS = {
 export const volume = () => Number(localStorage.getItem('um-vol') ?? 50);
 export const setVolume = v => localStorage.setItem('um-vol', String(v));
 
-function play(name) {
+// Efectos generados con ElevenLabs. De cada archivo de snd/ suenan solo los trozos
+// [segundo de inicio, duración], seguidos: así se saltan los silencios y el soplido.
+const cut = (file, ...cuts) => ({ file, cuts });
+export const SAMPLES = {
+  disparo: cut('disparo', [0, 0.6]),
+  escopetazo: cut('escopeta', [0.5, 1.2]),
+  francotirador: cut('francotirador', [0, 1.1]),
+  golpe: cut('golpe', [0.6, 0.22], [1.4, 0.26], [2.29, 0.3]),
+  sierra: cut('motosierra', [0.08, 0.85]),
+  ganzua: cut('ganzua', [0.3, 0.35], [2.1, 0.7], [3.3, 0.4]),
+  palanca: cut('palanca', [0.85, 0.45], [3.9, 0.5]),
+  hacha: cut('hacha', [0.2, 0.55], [1.4, 0.65], [2.5, 0.9]),
+  atropello: cut('atropello', [0.7, 2.35], [3.25, 0.7]),
+};
+
+const clips = {};
+const clip = file => clips[file] ||= fetch(new URL(`../../snd/${file}.mp3`, import.meta.url))
+  .then(r => r.arrayBuffer()).then(data => audio.decodeAudioData(data))
+  .catch(error => { delete clips[file]; throw error; });
+
+async function sample(name, after) {
+  const { file, cuts } = SAMPLES[name], buffer = await clip(file);
+  let at = audio.currentTime + after;
+  for (const [offset, length] of cuts) {
+    const source = audio.createBufferSource(), gain = audio.createGain(), level = volume() / 100;
+    source.buffer = buffer;
+    // Entrada y salida suaves para que el corte no chasquee.
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level, at + 0.005);
+    gain.gain.setValueAtTime(level, at + length - 0.08);
+    gain.gain.linearRampToValueAtTime(0, at + length);
+    source.connect(gain).connect(audio.destination);
+    source.start(at, offset, length);
+    at += length - 0.02;
+  }
+}
+
+function play(name, after = 0) {
   if (muted() || !volume() || !window.AudioContext) return;
   audio ||= new AudioContext();
+  if (SAMPLES[name]) return void sample(name, after).catch(() => {});
   for (const [freq, length, delay, type] of SOUNDS[name]) {
-    const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + delay;
-    Object.assign(osc, { type });
+    const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + after + delay;
+    osc.type = type;
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.14 * volume() / 100, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + length);
@@ -53,6 +93,16 @@ function play(name) {
     osc.start(at);
     osc.stop(at + length);
   }
+}
+
+// Qué suena al tirar los dados, según con qué se ataca.
+export function rollSound({ weapon, ranged }) {
+  if (weapon === 'Coche') return 'atropello';
+  const def = Object.values(WEAPONS).find(w => w.name === weapon);
+  if (def === WEAPONS.chainsaw || def === WEAPONS.cutter) return 'sierra';
+  if (ranged && def?.sniper) return 'francotirador';
+  if (ranged && def?.ammo) return def.ammo === 'shells' ? 'escopetazo' : 'disparo';
+  return 'golpe';
 }
 
 function flash(node, ms) {
@@ -122,7 +172,8 @@ function cards(list) {
 
 export function show(n, playerName) {
   if (n.cards?.length) flash(cards(n.cards), 6500);
-  if (n.roll) { flash(dice(n.roll), 3800); play('dice'); }
+  if (n.door) play(n.door);
+  if (n.roll) { flash(dice(n.roll), 3800); play(rollSound(n.roll)); }
   if (n.levels?.length) {
     flash(h('div', { class: 'fx-nivel' }, n.levels.map(t => h('div', {}, t))), 3500);
     play('turn');

@@ -95,6 +95,7 @@ export function openGuide(start = 'leer') {
   const book = h('dialog', { class: 'libro', 'aria-label': 'Guía', onclose: () => book.remove(), onclick: e => { if (e.target === book) book.close(); } },
     h('div', { class: 'tapa' },
       h('header', {}, h('h2', {}, 'Guía'), h('nav', {}, tabs), h('button', { class: 'cerrar', onclick: () => book.close() }, 'Cerrar')),
+      h('small', { class: 'creditos' }, 'Efectos de sonido generados con ElevenLabs (elevenlabs.io).'),
       page));
   show(start);
   document.body.appendChild(book);

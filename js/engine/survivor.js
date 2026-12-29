@@ -93,6 +93,9 @@ export function openDoor(state, id, targetZoneId) {
   if (!free && s.actionsLeft < 1) return fail(NO_ACTIONS);
   if (free) s.used.breakIn = true; else s.actionsLeft--;
   n.edge.open = true;
+  // Para que suene según con qué se ha abierto: manda la herramienta silenciosa si hay varias.
+  const tool = pick ? 'lockpick' : (openers.find(c => !WEAPONS[c.key].noisyDoor) || openers[0])?.key;
+  n.edge.how = tool === 'lockpick' ? 'ganzua' : ['axe', 'hammer', 'mazo'].includes(tool) ? 'hacha' : ['chainsaw', 'cutter'].includes(tool) ? 'sierra' : 'palanca';
   if (pick) {
     const list = s.hands.some(c => c.key === 'lockpick') ? s.hands : s.backpack;
     discard(state, list.splice(list.findIndex(c => c.key === 'lockpick'), 1));
