@@ -7,6 +7,7 @@ import { SURVIVORS, SKILLS, SKILL_HELP, MISSIONS, WEAPONS, ITEMS, ZOMBIES, DANGE
 import { dangerLevel } from '../engine/spawn.js';
 import { deciderId } from '../engine/game.js';
 import { turnOrder, nextUp, freeOrder } from '../engine/order.js';
+import { movingId } from './select.js';
 import { label, carOf } from '../engine/survivor.js';
 import { icon } from './art.js';
 import { guideButton } from './guide.js';
@@ -49,7 +50,9 @@ export function renderTop(view, ui, { setUi, replay }) {
       mission.escape && mission.count && (mission.crates ? state.crates : state.collected) >= mission.count ? h('b', { class: 'fase' }, 'Fase 2: ¡todos a la salida!') : null,
       state.side ? h('small', { class: 'secundario' }, `${state.side.done ? '✔' : 'Extra:'} ${SIDE[state.side.key]}`) : null),
     h('div', { class: 'peligro' },
-      h('div', { class: 'cuenta' }, h('b', {}, String(xp)), h('small', {}, xp === 1 ? 'punto' : 'puntos')),
+      // El peligro lo marca quien más puntos lleva: se dice quién, para no leerlo como puntos del equipo.
+      h('div', { class: 'cuenta', title: 'El peligro lo marca quien más puntos lleva. Cada habilidad depende de los puntos propios.' },
+        h('b', {}, String(xp)), h('small', {}, xp ? `de ${def(state.survivors.find(s => s.xp === xp).id).name}` : 'puntos')),
       h('div', { class: 'nivel' },
         h('span', {}, 'Peligro ', h('b', { class: level }, DANGER_NAME[level])),
         // Cuatro tramos iguales: cada uno se llena desde su umbral hasta el siguiente.
@@ -141,6 +144,7 @@ export function renderSide(view, ui, handlers) {
           h('div', {}, hearts(me)),
           )),
       senda(me),
+      me.xp < THRESHOLDS.yellow ? h('small', { class: 'falta' }, `Puntos de ${def(me.id).name}: ${me.xp}. A ${THRESHOLDS.yellow - me.xp} de su acción extra.`) : null,
       companionsOf(state, me.id).map(c => h('div', { class: 'acompanante' }, icon(c.id, 36),
         h('span', {}, `${def(c.id).name} te acompaña: ${SKILLS[def(c.id).skill]}`))),
       me.tools ? h('div', { class: 'acompanante' }, icon('tools', 36), h('span', {}, `Herramientas: ${me.tools}. Cada puerta rota gasta una.`)) : null,
@@ -303,16 +307,16 @@ export function renderCards(view, ui, { setUi, reassign }) {
   const { state, you } = view;
   // La lista va en el orden en que actúan; quien está en ello se despliega con sus armas.
   const order = turnOrder(state);
-  const moving = !state.result && state.phase === 'players' ? nextUp(state)?.id : null;
+  const moving = movingId(state, ui.selected);
   return [...order, ...state.survivors.filter(s => !order.includes(s))].map((s, i) => {
     const d = def(s.id);
     const owner = state.players.find(p => p.id === s.ownerId);
     const away = view.players.find(p => p.id === s.ownerId)?.connected === false;
     const cls = ['tok', s.ownerId === you && 'mine', ui.selected === s.id && 'sel', state.activeSurvivor === s.id && 'activa', s.done && 'hecho', moving === s.id && 'ahora'].filter(Boolean).join(' ');
     return h('div', { class: cls, 'data-turno': i + 1, style: `--c:${COLORS[s.id]}`, title: `${d.name}, ${d.job}: ${s.skills.map(k => SKILLS[k]).join(', ')}`,
-      onclick: s.ownerId === you ? () => setUi({ selected: s.id, mode: null }) : null },
+      onclick: s.ownerId === you || moving === s.id ? () => setUi({ selected: s.id, mode: null }) : null },
       icon(s.id, 52),
-      h('div', {}, h('b', {}, d.name), h('small', {}, away ? `${owner.name} (caído)` : owner.name), hearts(s),
+      h('div', {}, h('b', {}, d.name), h('div', { class: 'quien' }, h('small', {}, away ? `${owner.name} (caído)` : owner.name), h('em', { class: `pts ${['red', 'orange', 'yellow'].find(k => s.xp >= THRESHOLDS[k]) || 'blue'}`, title: 'Puntos de este personaje' }, `${s.xp} pts`)), hearts(s),
         companionsOf(state, s.id).length ? h('small', {}, `Con ${companionsOf(state, s.id).map(c => def(c.id).name).join(' y ')}`) : null,
         h('div', { class: 'gear' }, [...s.hands, ...s.backpack].map((c, i) => h('span', { class: i < s.hands.length ? 'slot hand' : 'slot', title: cardName(c.key) }, icon(c.key, 18))))),
       moving === s.id ? h('div', { class: 'armas' }, s.hands.map(c => {

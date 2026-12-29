@@ -140,6 +140,14 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       });
     });
   }
+  // Pasos de cebra sobre el límite entre zonas.
+  for (const c of crossings(board)) {
+    for (let k = 0; k < 6; k++) {
+      const along = 15 + k * 11;
+      add('rect', { x: c.vertical ? c.x * SIZE + along : (c.x + 1) * SIZE - 9, y: c.vertical ? (c.y + 1) * SIZE - 9 : c.y * SIZE + along,
+        width: c.vertical ? 6 : 18, height: c.vertical ? 18 : 6, fill: '#e8e6e1', opacity: 0.45, 'pointer-events': 'none' });
+    }
+  }
   // Coches: fuera de las zonas para poder deslizarse; si coinciden dos, se apartan un poco.
   const cars = svg.appendChild(svgEl('g', { 'pointer-events': 'none' }));
   for (const car of state.cars) {
@@ -154,20 +162,12 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
     place.appendChild(svgEl('g', vertical ? { transform: `rotate(90 ${SIZE / 2} ${SIZE / 2})` } : {})).appendChild(sprite(car.type, 7, 7, 76));
     if (car.crate) place.appendChild(drawing('crate', { x: SIZE - 30, y: 6, width: 24, height: 24, overflow: 'visible' }))
       .prepend(svgEl('title', {}, 'Caja de armas en el maletero'));
-    place.appendChild(svgEl('rect', { x: 12, y: SIZE - 16, width: SIZE - 24, height: 14, rx: 7, fill: '#0b0d10cc' }));
-    place.appendChild(svgEl('text', { x: SIZE / 2, y: SIZE - 6, 'font-size': 9, fill: '#fff', 'text-anchor': 'middle' },
+    place.appendChild(svgEl('rect', { x: 12, y: SIZE - 21, width: SIZE - 24, height: 14, rx: 7, fill: '#0b0d10cc' }));
+    place.appendChild(svgEl('text', { x: SIZE / 2, y: SIZE - 11, 'font-size': 9, fill: '#fff', 'text-anchor': 'middle' },
       `${car.type === 'police' ? 'Policía' : 'Deportivo'} ${car.riders.length}/4`));
   }
   // Fichas y avisos, siempre por encima de los coches.
   svg.appendChild(tokens);
-  // Pasos de cebra sobre el límite entre zonas.
-  for (const c of crossings(board)) {
-    for (let k = 0; k < 6; k++) {
-      const along = 15 + k * 11;
-      add('rect', { x: c.vertical ? c.x * SIZE + along : (c.x + 1) * SIZE - 9, y: c.vertical ? (c.y + 1) * SIZE - 9 : c.y * SIZE + along,
-        width: c.vertical ? 6 : 18, height: c.vertical ? 18 : 6, fill: '#e8e6e1', opacity: 0.45, 'pointer-events': 'none' });
-    }
-  }
   // Paredes entre zonas sin paso y puertas.
   const edges = new Map(board.edges.map(e => [[e.a, e.b].sort().join('|'), e]));
   for (const z of Object.values(board.zones)) {

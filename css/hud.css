@@ -257,3 +257,8 @@
 
 .fx-roll .tramo { border-top:2px solid var(--tinta); padding-top:4px; margin-top:4px; }
 .fx-roll .tramo .die { width:36px; height:36px; font-size:20px; }
+
+.ficha .falta { display:block; margin-top:3px; font-size:12px; font-weight:700; }
+.tok .quien { display:flex; align-items:center; gap:4px; }
+.tok .pts { font:12px/13px var(--titulo); padding:0 3px; border:2px solid var(--tinta); border-radius:3px; color:var(--tinta); white-space:nowrap; }
+.tok .pts.blue { background:#8fb8cc; } .tok .pts.yellow { background:var(--vineta); } .tok .pts.orange { background:var(--geranio); } .tok .pts.red { background:#c8463c; color:#fff; }
