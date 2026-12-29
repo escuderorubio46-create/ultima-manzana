@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stateWith, zombie, card, fixedRng } from './helpers.js';
-import { melee, ranged, throwMolotov } from '../js/engine/combat.js';
+import { melee, ranged, throwMolotov, resolveReroll } from '../js/engine/combat.js';
 import { getSurvivor } from '../js/engine/state.js';
 
 function setup(id, weapons, map = '......') {
@@ -56,14 +56,14 @@ test('fallos a distancia hieren a compañeros, no al tirador; cuerpo a cuerpo no
   melee(t, 'bruno', 0, [], fixedRng([1]));
   assert.ok(t.survivors.every(v => v.wounds === 0));
 });
-test('duales suman dados; Lola con dos iguales también', () => {
+test('las armas duales suman dados', () => {
   const [s] = setup('bruno', ['pistol', 'pistol']);
   zombie(s, 'walker', '1,0'); zombie(s, 'walker', '1,0');
   ranged(s, 'bruno', 0, '1,0', fixedRng([5, 5]));
   assert.equal(s.zombies.length, 0);
-  const [t] = setup('lola', ['axe', 'axe']);
+  const [t] = setup('lola', ['knives', 'knives']);
   zombie(t, 'walker', '0,0'); zombie(t, 'walker', '0,0');
-  melee(t, 'lola', 0, [], fixedRng([5, 5]));
+  melee(t, 'lola', 0, [], fixedRng([5, 5, 1, 1]));
   assert.equal(t.zombies.length, 0);
 });
 test('bonificaciones solo a su tipo de ataque', () => {
@@ -91,7 +91,9 @@ test('afortunado repite la tirada si no acierta nada', () => {
   const [s, v] = setup('bruno', ['bat']);
   v.skills.push('lucky');
   zombie(s, 'walker', '0,0');
-  melee(s, 'bruno', 0, [], fixedRng([1, 6]));
+  melee(s, 'bruno', 0, [], fixedRng([1]));
+  assert.equal(s.pending.kind, 'reroll');
+  assert.ok(resolveReroll(s, 'reroll', fixedRng([6])));
   assert.equal(s.zombies.length, 0);
 });
 test('cóctel mata todo en la zona y la tercera herida pierde la partida', () => {

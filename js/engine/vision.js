@@ -7,7 +7,19 @@ export function visibleZones(board, fromId) {
   const passable = id => neighbors(board, id).filter(n => !n.edge.door || n.edge.open).map(n => n.id);
   const add = (zone, range) => { if (!zone.dark || range <= 1) seen.set(zone.id, range); };
   if (from.kind === 'building') {
-    for (const id of passable(fromId)) add(board.zones[id], 1);
+    for (const id of passable(fromId)) {
+      let current = board.zones[id];
+      add(current, 1);
+      if (current.kind === 'building') continue;
+      // Por una salida a la calle se sigue viendo en línea recta.
+      const dx = current.x - from.x, dy = current.y - from.y;
+      for (let range = 2; ; range++) {
+        const next = board.zones[`${current.x + dx},${current.y + dy}`];
+        if (!next || next.kind === 'building' || !passable(current.id).includes(next.id)) break;
+        add(next, range);
+        current = next;
+      }
+    }
     return seen;
   }
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

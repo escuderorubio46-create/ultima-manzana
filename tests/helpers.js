@@ -27,7 +27,8 @@ export const players = n => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1
 export function stateWith({ map = '....\n....', nPlayers = 6, mission = 'salida', difficulty = 'easy' } = {}) {
   const board = boardFrom(map);
   board.zones['0,0'].start = true;
-  return createState({ difficulty, mission, players: players(nPlayers), seed: 1, board });
+  // Las pruebas empiezan siempre por el primer jugador.
+  return Object.assign(createState({ difficulty, mission, players: players(nPlayers), seed: 1, board }), { first: 0, turn: 0 });
 }
 
 // Dados fijos; baraja sin mezclar.

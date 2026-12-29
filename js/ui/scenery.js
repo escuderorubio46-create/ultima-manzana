@@ -27,15 +27,22 @@ export const DECOR = {
   boxes: [r(22, 40, 26, 26, '#a9763f'), r(44, 28, 22, 22, '#8a6035'), p('M22 40 L48 66 M48 40 L22 66 M44 28 L66 50', 'none', '#6b4a2b', 1.5)],
 };
 
-// Cada sala es de un tipo: un mueble principal y, como mucho, complementos a juego.
-const ROOMS = [['bed', 'shelves'], ['kitchen', 'table'], ['sofa', 'table'], ['bath'], ['boxes', 'shelves', 'boxes']];
-const DETAILS = ['manhole', 'lamp', 'blood', 'barrels', 'rubble'];
+// Cada sala es de un tipo: un suelo y, como mucho, dos muebles a juego.
+export const PIECES = { bed: ['bed', 'shelves'], kitchen: ['counter', 'table'], sofa: ['sofa', 'table'], bath: ['bath', 'toilet'], boxes: ['boxes', 'shelves'] };
 
 const hash = (x, y) => {
   let n = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return (n ^ (n >>> 16)) >>> 0;
 };
+
+// Un hueco por miniatura: la mayor casilla (hasta 34) con la que caben n en w x h.
+export function spots(n, w, h) {
+  let size = 34;
+  while (size > 1 && Math.floor(w / size) * Math.floor(h / size) < n) size -= 0.5;
+  const cols = Math.floor(w / size);
+  return Array.from({ length: n }, (_, i) => ({ x: (i % cols) * size, y: Math.floor(i / cols) * size, size }));
+}
 
 // Pasos de cebra en los límites de zona que dan a un cruce. vertical: el límite separa dos zonas una sobre otra.
 export function crossings(board) {
@@ -53,6 +60,47 @@ export function crossings(board) {
 // Suelo de cada sala según su mueble principal.
 export const FLOORS = { bed: '#8a6a4a', kitchen: '#9a8f86', sofa: '#7d4f4a', bath: '#7f98a3', boxes: '#6f6a62' };
 
+// Cada edificio es una casa: salón en la sala más grande, una sola cocina, un solo baño en una sala pequeña.
+const HOUSE = ['sofa', 'kitchen', 'bath', 'bed', 'boxes', 'bed', 'boxes'];
+const SIDES = [[0, -1], [-1, 0], [1, 0], [0, 1]];
+
+function furnish(board, rooms, out) {
+  const buildings = new Map();
+  for (const zones of rooms.values()) {
+    const key = zones[0].building;
+    if (!buildings.has(key)) buildings.set(key, []);
+    buildings.get(key).push(zones);
+  }
+  for (const list of buildings.values()) {
+    list.sort((a, b) => b.length - a.length);
+    const free = [...HOUSE];
+    // Las casas de una sola sala varían: salón, cocina o trastero.
+    if (list.length === 1) free.splice(0, free.length, ['sofa', 'kitchen', 'boxes'][hash(list[0][0].x, list[0][0].y) % 3]);
+    for (const zones of list) {
+      const i = free.findIndex(k => k !== 'bath' || zones.length <= 2);
+      const kind = i < 0 ? 'boxes' : free.splice(i, 1)[0];
+      place(board, zones, kind, out);
+    }
+  }
+}
+
+// Reparte los muebles de la sala en casillas distintas, de espaldas a una pared sin puerta.
+function place(board, zones, kind, out) {
+  const walls = z => SIDES.filter(([dx, dy]) => {
+    const n = board.zones[`${z.x + dx},${z.y + dy}`];
+    if (n?.room === z.room) return false;
+    return zones.length === 1 || !n || !board.edges.some(e => (e.door || e.opening) && [e.a, e.b].includes(z.id) && [e.a, e.b].includes(n.id));
+  });
+  for (const z of zones) out.set(z.id, { key: null, vertical: false, floor: FLOORS[kind], kind, piece: null, wall: null });
+  const used = new Set();
+  for (const piece of PIECES[kind].slice(0, Math.min(2, zones.length))) {
+    const spot = zones.find(z => !used.has(z) && (piece === 'table' || walls(z).length));
+    if (!spot) continue; // sin pared libre no se coloca
+    used.add(spot);
+    Object.assign(out.get(spot.id), { piece, wall: piece === 'table' ? null : walls(spot)[0] });
+  }
+}
+
 // Siempre el mismo decorado para el mismo mapa: Map<zoneId, {key, vertical}>.
 export function decorate(board) {
   const out = new Map(), rooms = new Map();
@@ -65,15 +113,9 @@ export function decorate(board) {
     }
     const across = road(z, -1, 0) || road(z, 1, 0), along = road(z, 0, -1) || road(z, 0, 1);
     const vertical = along && !across;
-    const n = hash(z.x, z.y);
-    let key = null;
-    if (across && along) key = null; // los cruces quedan despejados
-    else if (n % 4 === 1) key = DETAILS[(n >>> 8) % DETAILS.length];
-    out.set(z.id, { key, vertical });
+    // La calle queda limpia: cualquier adorno se confunde con una ficha.
+    out.set(z.id, { key: null, vertical });
   }
-  for (const zones of rooms.values()) {
-    const kind = ROOMS[hash(zones[0].x, zones[0].y) % ROOMS.length];
-    zones.forEach((z, i) => out.set(z.id, { key: kind[i] || null, vertical: false, floor: FLOORS[kind[0]] }));
-  }
+  furnish(board, rooms, out);
   return out;
 }

@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ART } from '../js/ui/art.js';
+import { ART, ICON_CELLS } from '../js/ui/art.js';
 import { SURVIVORS, ZOMBIES, WEAPONS, ITEMS } from '../js/engine/content.js';
 
 test('hay dibujo para cada personaje, zombi, carta, objetivo y acción', () => {
   const keys = [...SURVIVORS.map(s => s.id), ...Object.keys(ZOMBIES), ...Object.keys(WEAPONS), ...Object.keys(ITEMS),
     'generator', 'crate', 'move', 'door', 'search', 'noise', 'pass', 'shoot', 'hit', 'take', 'spawn', 'exit', 'start', 'heart'];
-  for (const k of keys) assert.ok(ART[k]?.length, `falta el dibujo ${k}`);
+  for (const k of keys) assert.ok(ICON_CELLS[k] || ART[k]?.length, `falta el dibujo ${k}`);
 });
 
 import { decorate, crossings, DECOR } from '../js/ui/scenery.js';
@@ -41,4 +41,25 @@ test('decorado con sentido', () => {
       assert.ok(keys.filter(k => ['bed', 'bath', 'kitchen', 'sofa'].includes(k)).length <= 1, 'un mueble principal por sala: ' + keys);
     }
   }
+});
+
+import { PHOTOS } from '../js/ui/art.js';
+import { existsSync } from 'node:fs';
+import { ABOMINATIONS } from '../js/engine/content.js';
+
+test('cada superviviente y tipo de zombi tiene retrato, y el fichero existe', () => {
+  for (const k of [...SURVIVORS.map(s => s.id), ...Object.keys(ZOMBIES), ...Object.keys(ABOMINATIONS)]) {
+    const [file, col, row, cols, rows] = PHOTOS[k];
+    assert.ok(col < cols && row < rows, k);
+    assert.ok(existsSync(new URL(`../img/${file}.jpg`, import.meta.url)), file);
+  }
+});
+
+import { FLOOR_CELLS } from '../js/ui/art.js';
+
+test('cada tipo de sala y la calle tienen textura de suelo', () => {
+  for (const kind of ['sofa', 'kitchen', 'bath', 'bed', 'boxes', 'street']) assert.ok(FLOOR_CELLS[kind], kind);
+  assert.ok(existsSync(new URL('../img/suelos.jpg', import.meta.url)));
+  const deco = decorate(generateBoard('hard', 'salida', createRng({ seed: 3 })));
+  for (const d of deco.values()) if (d.floor) assert.ok(FLOOR_CELLS[d.kind], d.kind);
 });

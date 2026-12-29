@@ -13,21 +13,29 @@ Si alguien se cae, vuelve a entrar con el mismo nombre. El anfitrión puede reto
 ## Reglas en corto
 
 - 3 acciones por superviviente (4 desde nivel amarillo). Salir de una zona cuesta 1 más por cada zombi.
-- Cada dado que iguala la precisión del arma acierta. A distancia: primero robusto o coloso, luego caminante, luego corredor. Los fallos hieren a compañeros.
+- Cada dado que iguala la precisión del arma acierta. A distancia: primero gordo o coloso, luego caminante, luego corredor. Los fallos hieren a compañeros y el tirador reparte a quién.
 - Los zombis van hacia quien ven y hace más ruido.
 - El superviviente con más puntos fija cuántos zombis salen (amarillo 7, naranja 19, rojo 43).
 - Tres heridas eliminan a un superviviente y se pierde la partida.
 
+## Colosos
+Solo hay uno en mesa. Se derriban con un arma de daño 3 (algunas de las cajas, o con la habilidad de +1 daño) o con un cóctel. Al aparecer se sortea cuál: **coloso** (sin efecto), **blindado** (un cóctel en su zona solo lo mata a él), **aullador** (primero en la prioridad de blancos) y **tóxico** (en su zona no se puede combatir).
+
+## Equipo
+- 45 cartas con las proporciones del original. Munición infinita: **balas** y **cartuchos de sobra** sirven para repetir la tirada.
+- La recortada se descarga al disparar: 1 acción para recargar, gratis al final de la ronda.
+- Las cajas de armas dan un arma especial (o un ¡Aaahh!).
+
 ## El mapa
-- **Coches** (máximo 4 ocupantes). Subir (sin zombis en la zona), bajar y conducir cuestan 1 acción. Solo conduce quien subió primero. Conducir 1 zona no ataca; 2 zonas atropella en cada zona con zombis (4 dados, 4+, daño 2) y los fallos hieren a compañeros a pie.
+- **Coches** (máximo 4 ocupantes). Subir (sin zombis en la zona), bajar y conducir cuestan 1 acción. Solo conduce quien subió primero. Se puede cambiar de asiento (1 acción). Conducir 1 zona no ataca; 2 zonas atropella en cada zona con zombis (3 dados, 4+, daño 2), sin dar media vuelta, y los fallos hieren a compañeros a pie.
 - **Coche de policía:** se puede registrar; se roban cartas hasta que sale un arma.
 - **Deportivo:** lleva un arma especial.
 - **Objetivos azul y verde:** activan la zona de aparición de su color. El verde abre la puerta verde.
-- **Edificios:** una puerta a la calle; las salas se comunican entre sí. Al abrirlo aparecen zombis en sus salas oscuras.
+- **Edificios:** de una a tres puertas a la calle; dentro cada casilla es una sala, con paredes y pasos entre ellas. Al abrirlo aparecen zombis en sus salas oscuras.
 
 ## Misiones
 
-Salida, Apagón y Aguantar, en mapas fáciles, medios o difíciles generados al azar.
+Salida, Apagón, Antena, Rescate, Nidos, Purga, Evacuación, Fumigación y Aguantar, sueltas o en campaña de tres capítulos, en mapas fáciles, medios o difíciles generados al azar.
 
 ## Publicar
 
@@ -37,3 +45,9 @@ Hace falta `vendor/peerjs.min.js` (biblioteca PeerJS). Después se sube la carpe
 
 - Pruebas: `node --test`
 - Servidor local: `node serve.js` y abrir `http://localhost:8137/?local=1` en 4 pestañas.
+
+## Contenido opcional
+
+- Niños (Gael y Luna): 2 heridas; se escabullen una vez por turno.
+- Misiones Limpieza (cerrar todas las entradas de zombis), Arsenal (4 cajas de armas y salir) y Leyenda (llegar al nivel rojo).
+- En la sala: cartas de zombis suaves, duras o todas; zonas oscuras; Ultrarrojo; festival de colosos.

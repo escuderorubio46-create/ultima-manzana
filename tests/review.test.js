@@ -30,7 +30,7 @@ test('reasignar el superviviente activo pasa el turno al nuevo dueño', () => {
 test('ni el equipo inicial ni las armas especiales vuelven al mazo', () => {
   const s = stateWith();
   const v = get(s, 'vera');
-  v.hands.push(card('smg', 'c900'));
+  v.hands.push(card('mazo', 'c900'));
   assert.ok(reorganize(s, 'vera', { hands: [], backpack: [] }).ok);
   assert.deepEqual(s.decks.equipmentDiscard, []);
 });

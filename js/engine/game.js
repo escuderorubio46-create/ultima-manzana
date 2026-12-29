@@ -1,8 +1,9 @@
-import { SURVIVORS, SKILLS, MISSIONS, DANGER, cardName, ZOMBIES } from './content.js';
+import { SURVIVORS, SKILLS, MISSIONS, DANGER, cardName, ZOMBIES, SIDE, WEAPONS, maxWounds } from './content.js';
 import { createRng } from './rng.js';
 import { getSurvivor } from './state.js';
 import * as S from './survivor.js';
-import { melee, ranged, throwMolotov, drive } from './combat.js';
+import { use } from './items.js';
+import { melee, ranged, throwMolotov, drive, resolveReroll, resolveFriendly } from './combat.js';
 import { startActivation, runZombiePhase, zombiesBusy, resolveWounds, resolveSplit } from './zombies.js';
 import { continueSpawn, queueStreetSpawns, spawnBuilding, chooseSkill, skillOptions, dangerLevel } from './spawn.js';
 
@@ -21,6 +22,12 @@ const ACTIONS = {
   molotov: (st, a) => throwMolotov(st, a.survivorId, a.zone),
   objective: (st, a, rng) => S.takeObjective(st, a.survivorId, rng),
   noise: (st, a) => S.makeNoise(st, a.survivorId),
+  reload: (st, a) => S.reload(st, a.survivorId),
+  neutralize: (st, a) => S.neutralize(st, a.survivorId),
+  shove: (st, a) => S.shove(st, a.survivorId, a.zone),
+  seat: (st, a) => S.changeSeat(st, a.survivorId),
+  escape: (st, a) => S.escape(st, a.survivorId),
+  use: (st, a) => use(st, a.survivorId, a.slot, a),
   board: (st, a) => S.boardCar(st, a.survivorId),
   unboard: (st, a) => S.leaveCar(st, a.survivorId),
   drive: (st, a, rng) => drive(st, a.survivorId, a.path, rng),
@@ -42,14 +49,29 @@ const TEXT = {
   molotov: (a, r) => `lanza un cóctel a ${label(a.zone)}: ${r.killed.length} zombi(s) abrasados`,
   objective: () => 'consigue un objetivo',
   noise: () => 'hace ruido',
+  reload: () => 'recarga',
+  neutralize: () => 'cierra una entrada de zombis',
+  shove: a => `empuja a los zombis hacia ${label(a.zone)}`,
+  seat: () => 'se pone al volante',
+  escape: () => 'escapa por la salida',
+  use: (a, r) => r.did,
   board: () => 'sube al coche',
   unboard: () => 'baja del coche',
   drive: (a, r) => `conduce hasta ${label(a.path.at(-1))}` + (r.rolls.length ? ` y atropella: ${attackText(r)}` : ''),
   pass: () => 'termina su activación',
 };
 
+// La última tirada queda a la vista de toda la mesa.
+function recordRoll(state, s, action, r, held) {
+  state.lastRoll = { seq: (state.lastRoll?.seq || 0) + 1, who: nameOf(s.id), weapon: action.type === 'drive' ? 'Coche' : held ? cardName(held) : 'Ataque',
+    rolls: r.rolls, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(nameOf) };
+}
+
 export function deciderId(state) {
-  if (state.pending?.kind === 'skill') return getSurvivor(state, state.pending.ctx.survivorId).ownerId;
+  if (['skill', 'reroll', 'friendly'].includes(state.pending?.kind)) {
+    const owner = state.players.find(p => p.id === getSurvivor(state, state.pending.ctx.survivorId).ownerId);
+    if (owner?.connected) return owner.id;
+  }
   // Primer jugador de la ronda; si está desconectado, el siguiente conectado.
   const n = state.players.length;
   for (let i = 0; i < n; i++) {
@@ -81,11 +103,15 @@ function run(state, playerId, action, rng) {
   if (s.done) return fail('Ese superviviente ya ha actuado.');
   if (state.activeSurvivor && state.activeSurvivor !== s.id) return fail('Termina antes con el superviviente activo.');
   if (!Object.hasOwn(ACTIONS, action.type)) return fail('Acción desconocida.');
+  if (s.found.length && !['reorganize', 'pass'].includes(action.type)) return fail('Decide antes qué cartas guardas.');
+  const held = s.hands[action.slot]?.key;
   const result = ACTIONS[action.type](state, action, rng);
   if (!result.ok) return result;
   state.activeSurvivor = s.id;
-  if (!['search', 'reorganize', 'objective'].includes(action.type)) S.discard(state, s.found.splice(0));
+  if (!['search', 'reorganize', 'objective', 'trade'].includes(action.type)) { S.discard(state, s.found.splice(0)); s.freeReorg = false; }
   addLog(state, player.name, `${nameOf(s.id)} ${TEXT[action.type](action, result)}.`);
+  if (result.waiting) state.pending.ctx.held = held;
+  if (result.rolls?.length) recordRoll(state, s, action, result, held);
   if (result.openedRoom) spawnBuilding(state, result.openedRoom, rng);
   settle(state, rng);
   return ok();
@@ -95,10 +121,18 @@ function resolve(state, player, choice, rng) {
   const p = state.pending;
   if (!p) return fail('No hay nada que decidir.');
   if (deciderId(state) !== player.id) return fail('No te toca decidir.');
-  const apply = { wounds: resolveWounds, split: resolveSplit, skill: chooseSkill }[p.kind];
-  if (!apply(state, choice)) return fail('Opción no válida.');
-  const shown = p.kind === 'wounds' ? `la herida para ${nameOf(choice)}` : p.kind === 'split' ? `el zombi va a ${label(choice)}` : SKILLS[choice];
+  const apply = { wounds: resolveWounds, split: resolveSplit, skill: chooseSkill, reroll: resolveReroll, friendly: resolveFriendly }[p.kind];
+  const done = apply(state, choice, rng);
+  if (!done) return fail('Opción no válida.');
+  const shown = p.kind === 'wounds' ? `la herida para ${nameOf(choice)}` : p.kind === 'split' ? `el zombi va a ${label(choice)}`
+    : p.kind === 'friendly' ? `el fallo alcanza a ${nameOf(choice)}` : p.kind === 'skill' ? SKILLS[choice] : choice === 'keep' ? 'se queda la tirada' : 'repite la tirada';
   addLog(state, player.name, `Decide: ${shown}.`);
+  if (p.kind === 'reroll') {
+    const s = getSurvivor(state, p.ctx.survivorId);
+    if (state.pending) state.pending.ctx.held = p.ctx.held;
+    addLog(state, player.name, `${nameOf(s.id)} ${attackText(done)}.`);
+    recordRoll(state, s, { type: 'attack' }, done, p.ctx.held);
+  }
   settle(state, rng);
   return ok();
 }
@@ -115,14 +149,20 @@ export function reassign(state, survivorId, playerId, rng) {
 }
 
 export function checkResult(state) {
-  if (state.survivors.some(v => v.wounds >= 3)) state.result = 'lost';
+  if (state.survivors.some(v => v.wounds >= maxWounds(v.id))) state.result = 'lost';
   if (state.result) return state.result;
   const mission = MISSIONS[state.mission];
+  // La comida de la misión es la que el grupo lleve encima.
+  if (mission.cards) state.collected = state.survivors.flatMap(v => [...v.hands, ...v.backpack]).filter(c => c.key === mission.objective).length;
   let won;
-  if (state.mission === 'aguantar') won = dangerLevel(state) === DANGER.at(-1);
+  if (state.mission === 'aguantar') won = DANGER.indexOf(dangerLevel(state)) >= DANGER.indexOf('orange');
+  else if (state.mission === 'leyenda') won = dangerLevel(state) === 'red';
+  else if (mission.neutralize) won = !Object.values(state.board.zones).some(z => z.spawn);
+  else if (mission.crates) won = state.crates >= mission.count;
+  else if (mission.kills) won = state.kills >= mission.kills;
   else won = state.collected >= mission.count;
-  if (won && state.mission === 'salida') {
-    won = state.survivors.every(v => state.board.zones[v.zone].exit) && !state.zombies.some(z => state.board.zones[z.zone].exit);
+  if (won && mission.escape) {
+    won = state.survivors.every(v => v.escaped || state.board.zones[v.zone].exit) && !state.zombies.some(z => state.board.zones[z.zone].exit);
   }
   if (won) state.result = 'won';
   return state.result;
@@ -130,9 +170,32 @@ export function checkResult(state) {
 
 function exhausted(state, s) {
   const canSearch = state.board.zones[s.zone].kind === 'building' && !s.searched && !S.zombiesIn(state, s.zone).length;
-  return s.actionsLeft === 0 && !s.freeReorg
-    && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove)
+  // Un movimiento gratis no sirve dentro de un coche ni si salir cuesta acciones por los zombis.
+  const canMove = !S.carOf(state, s.id) && (S.hasSkill(s, 'slip') || !S.zombiesIn(state, s.zone).length);
+  const here = S.zombiesIn(state, s.zone).length;
+  const armed = ranged => s.hands.some(c => !c.spent && WEAPONS[c.key] && (WEAPONS[c.key].max > 0) === ranged);
+  const ready = k => S.hasSkill(s, k) && !s.used[k];
+  const extra = (ready('freeMelee') && here && armed(false)) || (ready('freeRanged') && armed(true))
+    || (ready('freeCombat') && ((here && armed(false)) || armed(true))) || (ready('shove') && here)
+    || (ready('charge') && state.zombies.length) || (!s.escaped && !S.noEscape(state, s));
+  return s.actionsLeft === 0 && !extra && !(s.freeReorg && s.found.length)
+    && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove && canMove)
     && !(S.hasSkill(s, 'freeSearch') && !s.used.freeSearch && canSearch);
+}
+
+const SIDE_DONE = {
+  coloso: st => Object.values(st.stats).some(s => s.abominations),
+  edificios: st => { const all = new Set(Object.values(st.board.zones).map(z => z.building).filter(Boolean));
+    return all.size > 0 && [...all].every(b => Object.values(st.board.zones).some(z => z.building === b && st.openedRooms.includes(z.room))); },
+  buscadores: st => Object.values(st.stats).every(s => s.searches),
+  ileso: st => st.round >= 5 && st.survivors.every(s => !s.wounds),
+};
+
+function checkSide(state) {
+  if (!state.side || state.side.done || state.result || !SIDE_DONE[state.side.key](state)) return;
+  state.side.done = true;
+  const { s, key } = S.reward(state);
+  addLog(state, 'Partida', `Objetivo secundario cumplido (${SIDE[state.side.key]}) ${nameOf(s.id)} recibe ${cardName(key)}.`);
 }
 
 function finishTurns(state) {
@@ -156,18 +219,29 @@ function finishTurns(state) {
 }
 
 function endRound(state) {
+  const here = state.survivors.filter(v => !v.escaped);
+  for (const s of here) if (S.hasSkill(s, 'regen')) s.wounds = 0;
+  for (const medic of here.filter(v => S.hasSkill(v, 'medic'))) {
+    for (const v of here.filter(o => o.zone === medic.zone && o.wounds > 0)) {
+      v.wounds--;
+      S.gainXp(state, medic.id, 1);
+      addLog(state, 'Partida', `${nameOf(medic.id)} cura a ${nameOf(v.id)}.`);
+    }
+  }
   state.noise = {};
   state.first = (state.first + 1) % state.players.length;
   state.turn = state.first;
   state.round++;
   for (const s of state.survivors) {
-    Object.assign(s, { actionsLeft: 3 + s.skills.filter(k => k === 'action').length, used: {}, searched: false, freeReorg: false, done: false });
+    Object.assign(s, { actionsLeft: 3 + s.skills.filter(k => k === 'action').length, used: {}, searched: false, freeReorg: false, done: !!s.escaped });
+    [...s.hands, ...s.backpack].forEach(c => delete c.spent);
   }
   state.phase = 'players';
   addLog(state, 'Partida', `Comienza la ronda ${state.round}.`);
 }
 
 export function settle(state, rng) {
+  checkSide(state);
   while (!checkResult(state) && !state.pending) {
     if (state.skillQueue.length) {
       const next = state.skillQueue[0];

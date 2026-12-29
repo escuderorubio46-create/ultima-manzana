@@ -14,9 +14,11 @@ export function legalTargets(state, playerId, survivorId, type, extra = {}) {
     const next = [];
     for (const path of frontier) {
       for (const n of neighbors(state.board, path.at(-1) || survivor.zone)) {
-        if (n.id === survivor.zone || paths[n.id] || !accepts({ path: [...path, n.id] })) continue;
-        paths[n.id] = [...path, n.id];
-        next.push(paths[n.id]);
+        if (n.id === survivor.zone || (n.edge.door && !n.edge.open)) continue;
+        // Se sigue buscando aunque el paso intermedio no valga por sí solo (Carga sin acciones).
+        const route = [...path, n.id];
+        next.push(route);
+        if (!paths[n.id] && accepts({ path: route })) paths[n.id] = route;
       }
     }
     frontier = next;

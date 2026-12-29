@@ -1,37 +1,111 @@
+import { applyAction } from '../engine/game.js';
+import { createRng } from '../engine/rng.js';
+import { legalTargets } from './targets.js';
+import { COLORS } from './board.js';
 import { h } from './dom.js';
-import { SURVIVORS, SKILLS, MISSIONS, WEAPONS, ZOMBIES, cardName } from '../engine/content.js';
+import { SURVIVORS, SKILLS, MISSIONS, WEAPONS, ITEMS, ZOMBIES, DANGER, THRESHOLDS, SIDE, cardName, maxWounds } from '../engine/content.js';
 import { dangerLevel } from '../engine/spawn.js';
 import { deciderId } from '../engine/game.js';
 import { label, carOf } from '../engine/survivor.js';
 import { icon } from './art.js';
+import { muted, toggleMute } from './fx.js';
 import { placements, toReorganize, meleeNeedsAim } from './plan.js';
 
 const def = id => SURVIVORS.find(d => d.id === id);
 const DANGER_NAME = { blue: 'AZUL', yellow: 'AMARILLO', orange: 'NARANJA', red: 'ROJO' };
 
-// ui = { selected, mode, slot, prefer }
-export function renderSide(view, ui, handlers) {
+// Se recuerda qué desplegables están abiertos: cada cambio redibuja la interfaz.
+const open = { log: false, help: false };
+const drawer = (key, cls, title, ...body) => h('details', { class: cls, open: open[key], ontoggle: e => { open[key] = e.target.open; } },
+  h('summary', {}, title), h('div', { class: 'pop' }, ...body));
+const pips = (n, on, cls) => h('span', { class: cls }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' })));
+const hearts = s => {
+  const max = maxWounds(s.id);
+  return h('span', { class: 'hearts', title: `${max - s.wounds} de ${max} vidas` }, Array.from({ length: max }, (_, i) => h('span', { class: i < max - s.wounds ? '' : 'lost' }, icon('heart', 18))));
+};
+const maxActions = s => 3 + s.skills.filter(k => k === 'action').length;
+
+// Cabecera: ronda, objetivo, peligro, turno y ayudas.
+export function renderTop(view, ui, { setUi }) {
   const { state, you } = view;
   const current = state.players[state.turn];
   const level = dangerLevel(state);
-  const mine = state.survivors.filter(s => s.ownerId === you);
+  const mission = MISSIONS[state.mission];
+  const xp = Math.max(...state.survivors.map(s => s.xp)), top = THRESHOLDS.red + 6;
+  const myTurn = current.id === you && !state.pending && !state.result;
+  return [
+    h('div', { class: 'ronda' }, h('small', {}, 'Ronda'), h('b', {}, String(state.round)), h('small', {}, view.code)),
+    h('div', { class: 'vineta' }, h('b', {}, mission.name), h('span', {}, mission.goal),
+      mission.count ? pips(mission.count, mission.crates ? state.crates : state.collected, 'meta') : null,
+      mission.neutralize ? h('b', {}, `Entradas: ${Object.values(state.board.zones).filter(z => z.spawn).length}`) : null,
+      mission.kills ? h('b', {}, `${state.kills}/${mission.kills}`) : null,
+      mission.escape && mission.count && (mission.crates ? state.crates : state.collected) >= mission.count ? h('b', { class: 'fase' }, 'Fase 2: ¡todos a la salida!') : null,
+      state.side ? h('small', { class: 'secundario' }, `${state.side.done ? '✔' : 'Extra:'} ${SIDE[state.side.key]}`) : null),
+    h('div', { class: 'peligro' },
+      h('div', {}, h('b', {}, `Peligro ${DANGER_NAME[level]}`), h('span', {}, `${xp} puntos`)),
+      h('div', { class: 'track' },
+        DANGER.map((d, i) => h('span', { class: `seg ${d}`, style: `flex:${(THRESHOLDS[DANGER[i + 1]] ?? top) - THRESHOLDS[d]}` }, String(THRESHOLDS[d]))),
+        h('i', { style: `left:${Math.min(100, xp / top * 100)}%` }))),
+    h('div', { class: myTurn ? 'placa mine' : 'placa' }, state.result ? (state.result === 'won' ? '¡Victoria!' : 'Derrota') : myTurn ? '¡Te toca!' : `Turno de ${current.name}`),
+    h('div', { class: 'utiles' },
+      h('button', { class: 'intencion', 'aria-pressed': String(!!ui.intent), title: 'Ver hacia dónde irán los zombis. Clic derecho en una zona para señalarla a todos.', onclick: () => setUi({ intent: !ui.intent }) }, ui.intent ? 'Ocultar rutas' : 'Ver rutas'),
+      h('button', { class: 'mute', title: muted() ? 'Activar sonido' : 'Silenciar', onclick: () => { toggleMute(); setUi({}); } }, muted() ? 'Sin sonido' : 'Sonido'),
+      drawer('help', 'ayuda', 'Ayuda',
+        h('div', { class: 'legend' }, [...Object.entries(ZOMBIES).map(([k, z]) => [k, z.name]), ['spawn', 'salen zombis'], ['noise', 'ruido'], ['start', 'inicio'], ['exit', 'salida'],
+          ['objective', 'caja objetivo'], ['food', 'comida'], ['generator', 'generador'], ['part', 'pieza'], ['civilian', 'vecino'], ['nest', 'nido'], ['crate', 'caja']].map(([k, text]) => h('span', {}, icon(k, 24), text))),
+        h('p', {}, 'Salas oscuras (ojos rojos): pueden salir zombis al abrirlas. Las cajas objetivo y las cajas de armas están en el mapa. La comida sale al Buscar. La caja azul despierta la aparición azul; la verde, la verde, y abre las puertas verdes. En el coche de policía se buscan armas.'))),
+  ];
+}
+
+// Todas las habilidades del personaje, por nivel de adrenalina, con las que ya tiene.
+export function skillTrack(s) {
+  const d = def(s.id), owned = k => s.skills.includes(k);
+  return [['blue', [d.skill]], ['yellow', ['action']], ['orange', d.orange], ['red', d.red]]
+    .map(([level, keys]) => ({ level, points: THRESHOLDS[level], skills: keys.map(k => ({ key: k, name: SKILLS[k], owned: owned(k) })) }));
+}
+const senda = s => h('ul', { class: 'senda' }, skillTrack(s).map(l => h('li', { class: l.level }, h('b', {}, String(l.points)),
+  h('span', {}, l.skills.flatMap((k, i) => [i ? ' o ' : null, h(k.owned ? 'strong' : 'i', {}, k.name)])))));
+
+const stats = key => {
+  const w = WEAPONS[key];
+  if (!w) return h('span', { class: 'stats solo' }, key === 'flashlight' ? 'Busca 2 cartas' : key === 'molotov' ? 'Arrasa una zona' : ITEMS[key].text || 'Provisiones');
+  return h('span', { class: 'stats' },
+    [['Dados', w.dice], ['Acierta', `${w.acc}+`], ['Daño', w.dmg], ['Alcance', w.max ? `${w.min}-${w.max}` : 'CaC']].map(([k, v]) => h('span', {}, h('small', {}, k), h('b', {}, String(v)))),
+    h('span', { class: 'rasgos' }, w.opens ? h('i', { title: 'Abre puertas' }, icon('door', 18), 'abre') : null,
+      w.dual ? h('i', { title: 'Dual: dos iguales en las manos atacan juntas' }, '×2 dual') : null,
+      w.noisy ? h('em', {}, 'ruidosa') : null,
+      w.ammo ? h('i', { title: w.ammo === 'ammo' ? 'Repite con balas de sobra' : 'Repite con cartuchos de sobra' }, icon(w.ammo, 18), w.ammo === 'ammo' ? 'balas' : 'cartuchos') : null,
+      w.sniper ? h('i', { title: 'Puntería: eliges blanco y no hieres a compañeros' }, 'puntería') : null,
+      w.reload ? h('i', { title: 'Se descarga al disparar' }, 'recarga') : null));
+};
+const cardTip = key => {
+  const w = WEAPONS[key];
+  return w ? `${w.name}: ${w.dice} dado(s), ${w.acc}+, daño ${w.dmg}, ${w.max ? `alcance ${w.min}-${w.max}` : 'cuerpo a cuerpo'}${w.opens ? ', abre puertas' : ''}${w.dual ? ', dual' : ''}${w.noisy ? ', ruidosa' : ''}` : `${cardName(key)}${ITEMS[key]?.text ? `: ${ITEMS[key].text}` : ''}`;
+};
+const carta = (c, size, footer) => h('div', { class: `carta ${size}${c ? '' : ' vacia'}${c?.spent ? ' gastada' : ''}`, title: c ? cardTip(c.key) : 'Hueco libre' },
+  c ? [h('b', {}, cardName(c.key)), c.spent ? h('em', {}, 'Descargada') : null, h('div', { class: 'arte' }, icon(c.key, 40)), size === 'mano' ? stats(c.key) : null, footer] : h('span', {}, size === 'mano' ? 'Mano libre' : 'Libre'));
+const equipo = (me, footer = () => null) => [
+  h('div', { class: 'manos' }, [0, 1].map(i => carta(me.hands[i], 'mano', me.hands[i] && footer(me.hands[i])))),
+  h('div', { class: 'mochila' }, [0, 1, 2].map(i => carta(me.backpack[i], 'bolsa', me.backpack[i] && footer(me.backpack[i])))),
+];
+
+// La columna derecha es la ficha del superviviente elegido; se ve también fuera de turno.
+export function renderSide(view, ui, handlers) {
+  const { state, you } = view;
+  const current = state.players[state.turn];
   const me = state.survivors.find(s => s.id === ui.selected);
   const myTurn = current.id === you && !state.pending && !state.result;
-
   return [
-    h('div', { class: 'box' },
-      h('div', {}, `Sala ${view.code} · Ronda ${state.round} · ${MISSIONS[state.mission].name}`),
-      h('div', { class: 'muted' }, MISSIONS[state.mission].goal + (MISSIONS[state.mission].count ? ` (${state.collected}/${MISSIONS[state.mission].count})` : '')),
-      h('h3', { class: `danger-${level}` }, `Peligro: ${DANGER_NAME[level]}`),
-      h('h3', {}, state.result ? (state.result === 'won' ? '🏁 ¡Victoria!' : '💀 Derrota') : myTurn ? 'Te toca' : `Turno de ${current.name}`),
-    ),
     state.pending ? decision(view, handlers) : null,
-    myTurn && me ? actions(view, me, ui, handlers) : null,
-    h('details', { class: 'box' }, h('summary', {}, 'Leyenda de dibujos'), h('div', { class: 'legend' },
-      [...Object.entries(ZOMBIES).map(([k, z]) => [k, z.name]), ['spawn', 'salen zombis'], ['noise', 'ruido'], ['start', 'inicio'], ['exit', 'salida'],
-        ['food', 'raciones'], ['generator', 'generador'], ['crate', 'caja']].map(([k, text]) => h('span', {}, icon(k, 24), text)),
-      h('p', {}, 'Azul y verde: al coger el objetivo de ese color se activa su zona de aparición. El verde abre además la puerta verde. Coches: la policía guarda armas y el deportivo (★) un arma especial.'))),
-    h('div', { class: 'muted' }, mine.length ? `Llevas a ${mine.map(s => def(s.id).name).join(' y ')}` : 'No llevas supervivientes'),
+    me ? h('div', { class: 'ficha', style: `--c:${COLORS[me.id]}` },
+      h('div', { class: 'retrato' }, icon(me.id, 84),
+        h('div', {}, h('h3', {}, def(me.id).name), h('small', {}, `${def(me.id).job} · ${me.xp} puntos · zona ${label(me.zone)}`),
+          h('div', {}, hearts(me)),
+          )),
+      senda(me),
+      myTurn && !me.done ? actions(view, me, ui, handlers)
+        : [h('div', { class: 'espera' }, me.escaped ? `${def(me.id).name} está a salvo` : me.done ? `${def(me.id).name} ya ha actuado` : state.result ? 'Partida terminada' : state.pending ? 'Esperando una decisión' : `Juega ${current.name}`), ...equipo(me)])
+      : h('div', { class: 'ficha espera' }, 'No llevas supervivientes'),
   ];
 }
 
@@ -39,20 +113,42 @@ function decision({ state, you }, { send }) {
   const p = state.pending;
   const who = deciderId(state);
   const name = state.players.find(x => x.id === who).name;
-  const title = p.kind === 'wounds' ? `¿Quién recibe la herida? (quedan ${p.count})`
+  const title = p.kind === 'reroll' ? `${def(p.ctx.survivorId).name}${p.ctx.held ? ` con ${cardName(p.ctx.held)}` : ''}${p.ctx.zone ? ` a ${label(p.ctx.zone)}` : ''}: [${p.ctx.rolls.join(', ')}], acierta con ${p.ctx.accuracy}+${p.ctx.ranged && !p.ctx.sniper && state.survivors.some(v => !v.escaped && v.id !== p.ctx.survivorId && v.zone === p.ctx.zone) ? `. Hay compañeros: ${p.ctx.rolls.filter(r => r < p.ctx.accuracy).length} fallo(s) les darían` : ''}`
+    : p.kind === 'friendly' ? `¿A quién alcanza el fallo? (quedan ${p.count})`
+    : p.kind === 'wounds' ? `¿Quién recibe la herida? (quedan ${p.count})`
     : p.kind === 'split' ? `¿Dónde va el zombi rezagado? (quedan ${p.count})`
       : `Nueva habilidad para ${def(p.ctx.survivorId).name}`;
-  const text = o => p.kind === 'wounds' ? def(o).name : p.kind === 'split' ? label(o) : SKILLS[o];
-  return h('div', { class: 'box' }, h('h3', {}, title),
+  const text = o => p.kind === 'reroll' ? (o === 'keep' ? 'Quedarme la tirada' : 'Repetir todos los dados') : p.kind === 'wounds' || p.kind === 'friendly' ? def(o).name : p.kind === 'split' ? label(o) : SKILLS[o];
+  return h('div', { class: 'box' },
+    h('h3', {}, title),
     who === you ? h('div', { class: 'row' }, p.options.map(o => h('button', { onclick: () => send({ type: 'resolve', choice: o }) }, text(o))))
       : h('div', { class: 'muted' }, `Decide ${name}.`));
 }
 
 function actions({ state }, me, ui, { send, setUi }) {
-  if (me.done) return h('div', { class: 'box muted' }, `${def(me.id).name} ya ha actuado.`);
   const zone = state.board.zones[me.zone];
-  const simple = (art, text, type, tip, extra = {}) => h('button', { class: 'act', title: tip, onclick: () => send({ type, survivorId: me.id, ...extra }) }, icon(art, 30), h('span', {}, text));
-  const aim = (art, text, mode, tip, slot) => h('button', { class: ui.mode === mode && ui.slot === slot ? 'act on' : 'act', title: tip, onclick: () => setUi({ mode, slot }) }, icon(art, 30), h('span', {}, text));
+  // Se prueba cada acción sobre una copia: si el motor la rechaza, el botón dice por qué.
+  const playing = state.players[state.turn].id === me.ownerId && !state.pending && !state.result;
+  const refusal = (type, extra) => {
+    if (!playing) return null;
+    const r = applyAction(structuredClone({ ...state, log: [] }), me.ownerId, { type, survivorId: me.id, ...extra }, createRng({ seed: 1 }));
+    return r.ok || r.error === 'Acción no válida.' ? null : r.error;
+  };
+  const button = (art, text, tip, why, onclick, cls = 'jug') => h('button', { class: cls, title: why || tip, disabled: Boolean(why), onclick },
+    icon(art, 30), h('span', {}, text), why ? h('small', {}, why) : null);
+  const simple = (art, text, type, tip, extra = {}) => button(art, text, tip, refusal(type, extra), () => send({ type, survivorId: me.id, ...extra }));
+  const NOWHERE = { shove: 'Nada que empujar', use: 'Sin zona a tiro', move: 'Sin paso libre', door: 'Sin puerta que abrir', ranged: 'Sin zona a tiro', molotov: 'Sin zona a tiro', drive: 'Sin calle libre' };
+  // La causa real por la que no hay dónde apuntar.
+  const blocked = (mode, slot) => {
+    if (!['ranged', 'molotov'].includes(mode)) return NOWHERE[mode];
+    if (mode === 'ranged' && me.hands[slot]?.spent) return 'Descargada: recarga';
+    if (state.zombies.some(z => z.zone === me.zone && z.variant === 'toxic')) return 'El coloso tóxico no deja';
+    if (!me.actionsLeft && !['freeRanged', 'freeCombat'].some(k => me.skills.includes(k) && !me.used[k])) return 'Sin acciones';
+    return NOWHERE[mode];
+  };
+  const aim = (art, text, mode, tip, slot) => button(art, text, tip,
+    playing && !legalTargets(state, me.ownerId, me.id, mode, ['ranged', 'use'].includes(mode) ? { slot } : {}).zones.length ? blocked(mode, slot) : null,
+    () => setUi({ mode, slot }), ui.mode === mode && ui.slot === slot ? 'jug on' : 'jug');
   const weapons = me.hands.flatMap((c, slot) => {
     const w = WEAPONS[c.key];
     if (!w) return [];
@@ -61,31 +157,39 @@ function actions({ state }, me, ui, { send, setUi }) {
       w.max > 0 ? aim(c.key, `Disparar: ${w.name}`, 'ranged', `${w.dice} dado(s), aciertas con ${w.acc}+, alcance ${w.min}-${w.max}`, slot) : null,
     ];
   });
-  const prefer = me.skills.includes('sniper') || meleeNeedsAim(state, me)
+  const prefer = me.skills.includes('sniper') || me.hands.some(c => WEAPONS[c.key]?.sniper) || meleeNeedsAim(state, me)
     ? h('label', {}, 'Apuntar primero a ', h('select', { onchange: e => setUi({ prefer: e.target.value }) },
       h('option', { value: '' }, 'automático'),
       Object.entries(ZOMBIES).map(([k, z]) => h('option', { value: k, selected: ui.prefer === k }, z.name))))
     : null;
-  return h('div', { class: 'box' },
-    h('h3', {}, `${def(me.id).name}: ${me.actionsLeft} acciones`),
-    h('div', { class: 'row' },
-      !carOf(state, me.id) && state.cars.some(c => c.zone === me.zone) ? simple('move', 'Subir al coche', 'board', 'Sin zombis en la zona; caben 4') : null,
-      carOf(state, me.id) ? simple('exit', 'Bajar del coche', 'unboard', 'Siempre se puede') : null,
+  return [
+    h('div', { class: 'acciones' }, h('b', {}, me.actionsLeft === 1 ? '1 acción' : `${me.actionsLeft} acciones`), pips(maxActions(me), me.actionsLeft, 'pa')),
+    me.actionsLeft === 0 ? h('div', { class: 'aviso' }, me.found.length ? 'Decide qué cartas guardas.' : 'Sin acciones: usa lo gratis o pulsa Terminar.') : null,
+    h('div', { class: 'jugadas' },
+      MISSIONS[state.mission].escape && zone.exit ? simple('exit', 'Escapar', 'escape', 'Sales de la partida; misión cumplida antes') : null,
+      !carOf(state, me.id) && state.cars.some(c => c.zone === me.zone) ? simple('board', 'Subir al coche', 'board', 'Sin zombis en la zona; caben 4') : null,
+      carOf(state, me.id) ? simple('unboard', 'Bajar del coche', 'unboard', 'Siempre se puede') : null,
       carOf(state, me.id)?.riders[0] === me.id ? aim('move', 'Conducir', 'drive', '1 zona sin atacar, o 2 atropellando') : null,
-      state.cars.some(c => c.zone === me.zone && c.crate) ? simple('crate', 'Arma del deportivo', 'objective', 'Arma especial') : null,
       aim('move', 'Mover', 'move', 'Elige una zona resaltada'),
       aim('door', 'Abrir puerta', 'door', 'Necesitas palanca, hacha o sierra en la mano'),
       simple('search', 'Buscar', 'search', 'En un edificio o coche de policía sin zombis, una vez por turno'),
       weapons,
+      me.hands.map((c, slot) => c.key === 'food' ? simple(c.key, 'Comer', 'use', state.mission === 'salida' ? '+2 puntos, 1 acción; deja de contar para la misión' : '+2 puntos, 1 acción', { slot })
+        : null),
+      MISSIONS[state.mission].neutralize && zone.spawn ? simple('spawn', 'Cerrar entrada', 'neutralize', 'Sin zombis en la zona, 1 acción') : null,
+      me.skills.includes('shove') ? aim('hit', 'Empujar', 'shove', 'Gratis, una vez por turno: saca a los zombis de tu zona') : null,
+      carOf(state, me.id) && carOf(state, me.id).riders[0] !== me.id ? simple('board', 'Ponerse al volante', 'seat', '1 acción') : null,
+      me.hands.some(c => c.spent) ? simple('take', 'Recargar', 'reload', 'Recarga las dos manos, 1 acción') : null,
       me.hands.some(c => c.key === 'molotov') ? aim('molotov', 'Lanzar cóctel', 'molotov', 'Arrasa una zona entera') : null,
-      zone.objective ? simple('take', 'Coger objetivo', 'objective', 'Vale 5 puntos') : null,
+      zone.objective === 'crate' || (!zone.objective && state.cars.some(c => c.zone === me.zone && c.crate)) ? simple('take', 'Abrir caja de armas', 'objective', 'Da un arma especial')
+        : zone.objective ? simple('take', 'Coger objetivo', 'objective', 'Vale 5 puntos') : null,
       simple('noise', 'Hacer ruido', 'noise', 'Atrae a los zombis hacia tu zona'),
       simple('pass', 'Terminar', 'pass', 'Acaba el turno de este superviviente'),
     ),
     prefer,
-    h('div', { class: 'muted' }, ui.mode ? 'Elige una zona resaltada en el mapa.' : ''),
+    ui.mode ? h('div', { class: 'aviso' }, 'Elige una zona resaltada en el mapa.') : null,
     inventory(state, me, ui, send, setUi),
-  );
+  ];
 }
 
 export const preferred = (state, zone, type) => state.zombies.filter(z => z.zone === zone && z.type === type).map(z => z.id);
@@ -96,10 +200,9 @@ function inventory(state, me, ui, send, setUi) {
   const plan = placements(me, choices);
   const next = toReorganize(me, choices);
   const changed = mine.some(c => choices[c.id]) || me.found.length > 0;
-  const place = c => h('div', { class: 'row card' }, icon(c.key, 26), h('span', {}, cardName(c.key) + (me.found.includes(c) ? ' (encontrada)' : '')),
-    h('select', { onchange: e => { choices[c.id] = e.target.value; setUi({}); } },
-      [['hands', 'En las manos'], ['backpack', 'En la mochila'], ['drop', 'Tirar']].map(([v, text]) => h('option', { value: v, selected: plan[c.id] === v }, text))));
-  const partners = state.survivors.filter(x => x !== me && x.zone === me.zone);
+  const place = c => h('select', { 'aria-label': `Dónde va ${cardName(c.key)}`, onchange: e => { choices[c.id] = e.target.value; setUi({}); } },
+    [['hands', 'Mano'], ['backpack', 'Mochila'], ['drop', 'Tirar']].map(([v, text]) => h('option', { value: v, selected: plan[c.id] === v }, text)));
+  const partners = state.survivors.filter(x => x !== me && !x.escaped && x.zone === me.zone);
   const partner = partners.find(x => x.id === ui.partner) || partners[0];
   const theirs = partner ? [...partner.hands, ...partner.backpack] : [];
   const tick = (list, c) => h('label', { class: 'row card' }, h('input', { type: 'checkbox', checked: ui[list].includes(c.id),
@@ -107,11 +210,12 @@ function inventory(state, me, ui, send, setUi) {
   const give = ui.give.filter(id => [...me.hands, ...me.backpack].some(c => c.id === id));
   const take = ui.take.filter(id => theirs.some(c => c.id === id));
   return h('div', {},
-    mine.map(place),
+    me.found.length ? h('div', { class: 'halladas' }, me.found.map(c => carta(c, 'mano', place(c)))) : null,
+    equipo(me, place),
     me.found.length ? h('div', { class: 'muted' }, 'Sin hueco: decide qué guardas antes de hacer otra cosa.') : null,
     changed ? h('button', { disabled: !next, onclick: () => { ui.choices[me.id] = {}; send({ type: 'reorganize', survivorId: me.id, ...next }); } },
       next ? 'Guardar equipo' : 'No cabe: 2 en manos y 3 en mochila') : null,
-    partner ? h('details', { open: ui.trading, ontoggle: e => { ui.trading = e.target.open; } }, h('summary', {}, 'Intercambiar (1 acción)'),
+    partner ? h('details', { open: ui.trading, ontoggle: e => { ui.trading = e.target.open; } }, h('summary', {}, icon('trade', 26), 'Intercambiar (1 acción)'),
       h('select', { onchange: e => setUi({ partner: e.target.value, give: [], take: [] }) },
         partners.map(x => h('option', { value: x.id, selected: x.id === partner.id }, def(x.id).name))),
       h('div', { class: 'muted' }, 'Doy'), [...me.hands, ...me.backpack].map(c => tick('give', c)),
@@ -121,31 +225,30 @@ function inventory(state, me, ui, send, setUi) {
   );
 }
 
+// Tira del equipo: una ficha de cartón por superviviente.
 export function renderCards(view, ui, { setUi, reassign }) {
   const { state, you } = view;
   return state.survivors.map(s => {
     const d = def(s.id);
     const owner = state.players.find(p => p.id === s.ownerId);
     const away = view.players.find(p => p.id === s.ownerId)?.connected === false;
-    return h('div', { class: `survivor${s.ownerId === you ? ' mine' : ''}${ui.selected === s.id ? ' active' : ''}`,
+    const cls = ['tok', s.ownerId === you && 'mine', ui.selected === s.id && 'sel', state.activeSurvivor === s.id && 'activa', s.done && 'hecho'].filter(Boolean).join(' ');
+    return h('div', { class: cls, style: `--c:${COLORS[s.id]}`, title: `${d.name}, ${d.job}: ${s.skills.map(k => SKILLS[k]).join(', ')}`,
       onclick: s.ownerId === you ? () => setUi({ selected: s.id, mode: null }) : null },
-      h('div', { class: 'who' }, icon(s.id, 34), h('b', {}, `${d.name}, ${d.job}`)),
-      h('div', { class: 'muted' }, `${owner.name}${away ? ' (desconectado)' : ''}${s.done ? ' · ha actuado' : ''}`),
-      h('div', {}, Array.from({ length: 3 }, (_, i) => h('span', { class: i < 3 - s.wounds ? '' : 'lost' }, icon('heart', 14))), ` · ${s.xp} puntos · ${label(s.zone)}`),
-      h('div', {}, s.skills.map(k => SKILLS[k]).join(', ')),
-      h('div', { class: 'gear' },
-        [...s.hands, ...s.backpack].map((c, i) => h('span', { class: i < s.hands.length ? 'slot hand' : 'slot', title: cardName(c.key) + (i < s.hands.length ? ' (en mano)' : ' (mochila)') }, icon(c.key, 26))),
-        s.hands.length + s.backpack.length ? null : h('span', { class: 'muted' }, 'sin equipo')),
-      you === 'p1' ? h('select', { onclick: e => e.stopPropagation(), onchange: e => e.target.value && reassign(s.id, e.target.value) },
-        h('option', { value: '' }, 'Pasar a…'), view.players.filter(p => p.connected && p.id !== s.ownerId).map(p => h('option', { value: p.id }, p.name))) : null,
+      icon(s.id, 52),
+      h('div', {}, h('b', {}, d.name), h('small', {}, away ? `${owner.name} (caído)` : owner.name), hearts(s),
+        h('div', { class: 'gear' }, [...s.hands, ...s.backpack].map((c, i) => h('span', { class: i < s.hands.length ? 'slot hand' : 'slot', title: cardName(c.key) }, icon(c.key, 18))))),
+      s.done ? h('span', { class: 'sello' }, s.escaped ? 'A salvo' : 'Hecho') : null,
+      you === 'p1' ? h('select', { title: 'Pasar a otro jugador', onclick: e => e.stopPropagation(), onchange: e => e.target.value && reassign(s.id, e.target.value) },
+        h('option', { value: '' }, '⇄'), view.players.filter(p => p.connected && p.id !== s.ownerId).map(p => h('option', { value: p.id }, p.name))) : null,
     );
   });
 }
 
 export function renderLog(state, onDownload) {
-  const box = h('div', { class: 'box log' },
+  const last = state.log.at(-1);
+  const box = drawer('log', 'diario', `Diario: ${last ? `${last.who}: ${last.text}` : 'sin novedades'}`,
     h('button', { onclick: onDownload }, 'Descargar registro'),
-    state.log.slice(-150).map(e => h('p', {}, h('span', { class: 'muted' }, `R${e.round} `), h('b', {}, `${e.who}: `), e.text)));
-  queueMicrotask(() => { box.scrollTop = box.scrollHeight; });
+    state.log.slice(-150).reverse().map(e => h('p', {}, h('span', {}, `R${e.round} `), h('b', {}, `${e.who}: `), e.text)));
   return box;
 }

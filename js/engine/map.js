@@ -1,11 +1,46 @@
 import { DIFFICULTY, MISSIONS } from './content.js';
 
-// Losetas de 3x3: calle arriba y a la izquierda, bloque de 2x2 edificado.
-const TILES = [
-  ['...', '.aa', '.aa'],
-  ['...', '.aa', '.bb'],
-  ['...', '.ab', '.ab'],
-];
+// Trazado de un eje: calles de 1 zona separadas por manzanas, sin dos calles seguidas.
+function lane(size, widths, rng) {
+  for (;;) {
+    const out = [];
+    let street = rng.next() < 0.5, block = 0;
+    while (out.length < size) {
+      if (street) out.push(null);
+      else {
+        const w = widths[Math.floor(rng.next() * widths.length)];
+        for (let i = 0; i < w; i++) out.push(block);
+        block++;
+      }
+      street = !street;
+    }
+    const streets = out.filter(v => v === null).length;
+    if (out.length === size && streets >= (size > 6 ? 2 : 1) && block >= 2) return out;
+  }
+}
+
+// Parte una manzana en salas rectangulares de 4 zonas como mucho.
+function splitRooms(w, h, rng) {
+  const grid = Array.from({ length: h }, () => Array(w).fill(0));
+  let count = 0;
+  const split = (x, y, width, height) => {
+    const area = width * height;
+    if (area <= 2 || (area <= 4 && rng.next() < 0.5)) {
+      for (let j = y; j < y + height; j++) for (let i = x; i < x + width; i++) grid[j][i] = count;
+      count++;
+    } else if (width > height || (width === height && rng.next() < 0.5)) {
+      const cut = 1 + Math.floor(rng.next() * (width - 1));
+      split(x, y, cut, height);
+      split(x + cut, y, width - cut, height);
+    } else {
+      const cut = 1 + Math.floor(rng.next() * (height - 1));
+      split(x, y, width, cut);
+      split(x, y + cut, width, height - cut);
+    }
+  };
+  split(0, 0, w, h);
+  return grid;
+}
 
 export function neighbors(board, id) {
   const out = [];
@@ -39,7 +74,7 @@ export function distancesFrom(board, from, ignoreDoors = false) {
 }
 
 export function generateBoard(difficulty, mission, rng) {
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 300; attempt++) {
     const board = build(DIFFICULTY[difficulty], MISSIONS[mission], rng);
     if (board) return board;
   }
@@ -48,31 +83,53 @@ export function generateBoard(difficulty, mission, rng) {
 
 function build(diff, mission, rng) {
   const cols = diff.cols * 3, rows = diff.rows * 3, zones = {}, edges = [];
-  // Sin girar las losetas las calles forman una cuadrícula; el espejo del mapa entero da variedad.
-  const flipX = rng.next() < 0.5, flipY = rng.next() < 0.5;
-  for (let ty = 0; ty < diff.rows; ty++) for (let tx = 0; tx < diff.cols; tx++) {
-    const tile = TILES[Math.floor(rng.next() * TILES.length)];
-    tile.forEach((row, y) => [...row].forEach((c, x) => {
-      const gx = flipX ? cols - 1 - tx * 3 - x : tx * 3 + x, gy = flipY ? rows - 1 - ty * 3 - y : ty * 3 + y, street = c === '.';
-      zones[`${gx},${gy}`] = { id: `${gx},${gy}`, x: gx, y: gy, kind: street ? 'street' : 'building',
-        room: street ? null : `${tx}.${ty}.${c}`, building: street ? null : `${tx}.${ty}`, dark: false, objective: null, spawn: null, start: false, exit: false };
-    }));
+  // Las calles cruzan el mapa de lado a lado, así que siempre están conectadas.
+  // Las manzanas pueden tener 1 de ancho, pero nunca 1 de alto: todo edificio tiene 2 zonas o más.
+  const across = lane(cols, [1, 2, 3], rng), down = lane(rows, [2, 3], rng);
+  const plans = new Map();
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const bx = across[x], by = down[y], street = bx === null || by === null;
+    const building = street ? null : `${bx}.${by}`;
+    if (building && !plans.has(building))
+      plans.set(building, { x, y, grid: splitRooms(across.filter(v => v === bx).length, down.filter(v => v === by).length, rng) });
+    const plan = plans.get(building);
+    zones[`${x},${y}`] = { id: `${x},${y}`, x, y, kind: street ? 'street' : 'building',
+      room: street ? null : `${building}.${plan.grid[y - plan.y][x - plan.x]}`, building, dark: false, objective: null, spawn: null, start: false, exit: false };
   }
-  const doorsByRoom = new Map();
+  const doorsByRoom = new Map(), inner = [];
   for (const z of Object.values(zones)) for (const [dx, dy] of [[1, 0], [0, 1]]) {
     const n = zones[`${z.x + dx},${z.y + dy}`];
     if (!n) continue;
-    if (z.room === n.room) edges.push({ a: z.id, b: n.id, door: false, open: true });
-    else if (z.room && n.room && z.building === n.building) edges.push({ a: z.id, b: n.id, door: false, open: true, opening: true });
+    if (!z.room && !n.room) edges.push({ a: z.id, b: n.id, door: false, open: true });
+    else if (z.room && n.room && z.building === n.building) inner.push({ a: z.id, b: n.id, door: false, open: true, opening: true });
     else if (!z.room || !n.room) {
       const room = z.building || n.building;
       if (!doorsByRoom.has(room)) doorsByRoom.set(room, []);
       doorsByRoom.get(room).push({ a: z.id, b: n.id, door: true, open: false });
     }
   }
-  for (const doors of doorsByRoom.values()) edges.push(...rng.shuffle(doors).slice(0, 1));
+  // Como en el original, cada casilla de edificio es una sala: entre ellas hay paredes con pocos pasos.
+  // Primero los que hacen falta para llegar a todas y después alguno más.
+  const parent = new Map();
+  const root = id => { while (parent.has(id)) id = parent.get(id); return id; };
+  for (const e of rng.shuffle(inner)) {
+    const a = root(e.a), b = root(e.b);
+    if (a !== b) { parent.set(a, b); edges.push(e); }
+    else if (rng.next() < 0.25) edges.push(e);
+  }
+  // De una a tres puertas por casa, como en el original, en zonas distintas.
+  for (const doors of doorsByRoom.values()) {
+    const wanted = 1 + Math.floor(rng.next() * 3), used = new Set();
+    for (const door of rng.shuffle(doors)) {
+      const inside = zones[door.a].room ? door.a : door.b;
+      if (used.size < wanted && !used.has(inside)) { used.add(inside); edges.push(door); }
+    }
+  }
 
   const board = { cols, rows, zones, edges };
+  // Final de calle: en el borde y con la calle yendo hacia dentro.
+  const road = (z, dx, dy) => zones[`${z.x + dx},${z.y + dy}`]?.kind === 'street';
+  const isEnd = z => (z.x === 0 && road(z, 1, 0)) || (z.x === cols - 1 && road(z, -1, 0)) || (z.y === 0 && road(z, 0, 1)) || (z.y === rows - 1 && road(z, 0, -1));
   const all = Object.values(zones);
   const streets = all.filter(z => z.kind === 'street');
   // Las calles deben estar conectadas entre sí: los zombis no abren puertas.
@@ -88,7 +145,7 @@ function build(diff, mission, rng) {
   exit.exit = true;
   const fromExit = distancesFrom(board, exit.id, true);
   const border = rng.shuffle(streets.filter(z => z !== start && z !== byFar[0]
-    && (z.x === 0 || z.y === 0 || z.x === cols - 1 || z.y === rows - 1) && fromStart.get(z.id) >= 4 && fromExit.get(z.id) >= 3));
+    && isEnd(z) && fromStart.get(z.id) >= 4 && fromExit.get(z.id) >= 3));
   if (border.length < diff.spawns) return null;
   border.slice(0, diff.spawns)
     .sort((a, b) => Math.atan2(a.y - rows / 2, a.x - cols / 2) - Math.atan2(b.y - rows / 2, b.x - cols / 2))
@@ -97,12 +154,25 @@ function build(diff, mission, rng) {
   const indoor = rng.shuffle(all.filter(z => z.kind === 'building'));
   // Se oscurecen salas enteras hasta llegar a la cuota.
   let darkened = 0;
+  const darken = room => indoor.filter(x => x.room === room && !x.dark).forEach(z => { z.dark = true; darkened++; });
+  // Primero una sala en cada edificio, para que en todos puedan salir zombis.
+  // Como mucho 4 zonas oscuras por edificio: cada una es una carta al abrir la puerta.
+  const darkIn = building => indoor.filter(z => z.building === building && z.dark).length;
+  const size = room => indoor.filter(z => z.room === room).length;
+  for (const building of new Set(indoor.map(z => z.building))) {
+    const inside = [...new Set(indoor.filter(z => z.building === building).map(z => z.room))];
+    const big = inside.find(room => size(room) >= 2);
+    for (const room of big ? [big] : inside.slice(0, 2)) darken(room);
+  }
   for (const room of new Set(indoor.map(z => z.room))) {
     if (darkened >= Math.floor(indoor.length * diff.dark)) break;
-    for (const z of indoor.filter(x => x.room === room)) { z.dark = true; darkened++; }
+    if (darkIn(indoor.find(z => z.room === room).building) + size(room) <= 4) darken(room);
   }
   const rooms = new Set();
-  const wanted = [...Array(mission.count).fill(mission.objective), 'crate', 'crate'];
+  // Como en el original, cajas objetivo y cajas de armas van marcadas. Si la misión pide cartas,
+  // quedan dos cajas sueltas, la azul y la verde.
+  const boxes = mission.cards ? ['objective', 'objective'] : Array(mission.objective ? mission.count : 0).fill(mission.objective);
+  const wanted = [...boxes, ...Array(mission.crates || 2).fill('crate')];
   for (const z of rng.shuffle([...indoor])) {
     if (!wanted.length) break;
     if (rooms.has(z.room) || !doorsByRoom.has(z.building) || !fromStart.has(z.id)) continue;
@@ -112,20 +182,18 @@ function build(diff, mission, rng) {
   if (wanted.length) return null;
 
   if (mission.objective) {
-    const goals = all.filter(z => z.objective === mission.objective);
+    const goals = all.filter(z => z.objective && z.objective !== 'crate');
     goals[0].color = 'blue';
     goals[1].color = 'green';
-    // La puerta verde guarda un edificio con algo dentro, nunca la propia llave.
-    const vault = rng.shuffle(all.filter(z => z.objective && z.building !== goals[1].building))[0];
+    // La puerta verde guarda un edificio entero, nunca el de la propia llave.
+    const vault = rng.shuffle(indoor.filter(z => doorsByRoom.has(z.building) && z.building !== goals[1].building))[0];
     if (!vault) return null;
-    const door = edges.find(e => e.door && [zones[e.a], zones[e.b]].some(z => z.building === vault.building));
-    door.lock = 'green';
-    const extra = rng.shuffle(streets.filter(z => !z.spawn && !z.start && !z.exit && fromStart.get(z.id) >= 3 && fromExit.get(z.id) >= 3));
+    for (const e of edges) if (e.door && [zones[e.a], zones[e.b]].some(z => z.building === vault.building)) e.lock = 'green';
+    const extra = rng.shuffle(streets.filter(z => !z.spawn && !z.start && !z.exit && isEnd(z) && fromStart.get(z.id) >= 3 && fromExit.get(z.id) >= 3));
     if (extra.length < 2) return null;
     ['blue', 'green'].forEach((color, i) => Object.assign(extra[i], { spawn: diff.spawns + i + 1, color }));
   }
 
-  const road = (z, dx, dy) => zones[`${z.x + dx},${z.y + dy}`]?.kind === 'street';
   const lanes = rng.shuffle(streets.filter(z => !z.spawn && !z.start && !z.exit
     && (road(z, -1, 0) || road(z, 1, 0)) !== (road(z, 0, -1) || road(z, 0, 1))));
   const types = diff.cols * diff.rows >= 9 ? ['police', 'muscle', 'police'] : ['police', 'muscle'];

@@ -16,6 +16,17 @@ const DEAD = '#8fbf5a';
 const eyes = (y, dx = 2.3) => [circle(12 - dx, y, 1.3, '#fff4a3'), circle(12 + dx, y, 1.3, '#fff4a3')];
 
 export const ART = {
+  gael: person('#d9602f', path('M6 5 C7 1 17 1 18 5 L21 6 L6 6 Z', '#2f6fb0')),
+  luna: person('#8a5ad9', path('M6 9 C5 1 19 1 18 9 C16 5 8 5 6 9 Z', '#5a3418'), circle(5.5, 9, 2, '#5a3418'), circle(18.5, 9, 2, '#5a3418')),
+  katana: [line('M4 20 L20 4', '#d8dde3', 2.6), line('M4 20 L8 16', '#1a1a1e', 4), line('M6.5 15 L9 17.5', '#c9a227', 2.4)],
+  sawedoff: [rect(3, 8, 14, 3, '#59606b'), rect(3, 11.5, 14, 3, '#59606b'), path('M16 8 L22 9 L20 18 L16 17 Z', '#8a5a2b')],
+  ammo: [rect(3, 9, 18, 12, '#8a6d2f', 2), rect(6, 3, 3, 8, '#e0b84c', 1.5), rect(10.5, 3, 3, 8, '#e0b84c', 1.5), rect(15, 3, 3, 8, '#e0b84c', 1.5)],
+  shells: [rect(3, 13, 18, 8, '#4d5a2f', 2), rect(5, 3, 4, 11, '#c8382e', 1.5), rect(10, 3, 4, 11, '#c8382e', 1.5), rect(15, 3, 4, 11, '#c8382e', 1.5)],
+  objective: [rect(3, 3, 18, 18, '#b3261e', 3), line('M8 8 L16 16 M16 8 L8 16', '#fff4dc', 3.5)],
+  sara: person('#2bb3ac', path('M7 6 C7 2 17 2 17 6 Z', '#ffffff'), line('M12 15 L12 21 M9 18 L15 18', '#ffffff', 1.8)),
+  omar: person('#7a4a2b', line('M9 11 L15 11', '#3b2a1d', 2), path('M8 4 C10 1 14 1 16 4 Z', '#e0a070')),
+  pilar: person('#8b7bb5', path('M6 9 C4 2 20 2 18 9 L16 5 L8 5 Z', '#e8e6e1'), line('M8 8 L16 8', INK, 1)),
+  hugo: person('#e0b32a', path('M5 7 C6 0 18 0 19 7 Z', '#b9322a'), line('M5 18 L19 18', '#8a8f96', 2)),
   vera: person('#4f9dde', path('M6 7 C6 1 18 1 18 7 L20 7 L17 8 L7 7 Z', '#2b5f94'), rect(8, 17, 8, 5, '#f4f1e8'), line('M8 17 L12 20 L16 17', INK, 1)),
   bruno: person('#c98b4a', path('M6.5 6 C7 1 17 1 17.5 6 Z', '#f2c230'), path('M9 11 C10 14 14 14 15 11 Z', '#5a3b22'), line('M17 14 L21 22', '#9aa0a8', 2.4)),
   nadia: person('#b56fd6', path('M6 8 C5 1 19 1 18 8 L16 5 L8 5 Z', '#3b2447'), circle(19, 4, 2.6, '#3b2447'), line('M6 17 L2 13 M18 17 L22 13', SKIN, 2)),
@@ -63,7 +74,88 @@ export const ART = {
 };
 
 const NS = 'http://www.w3.org/2000/svg';
+// Retratos (generados con Gemini): [hoja, columna, fila, columnas, filas].
+const s = (col, row) => ['supervivientes', col, row, 3, 2];
+const z = (col, row) => ['zombis', col, row, 2, 2];
+export const PHOTOS = {
+  vera: s(0, 0), bruno: s(1, 0), nadia: s(2, 0), teo: s(0, 1), lola: s(1, 1), iker: s(2, 1),
+  walker: z(0, 0), brute: z(1, 0), runner: z(0, 1), colossus: z(1, 1),
+  mole: ['colosos', 0, 0, 2, 2], armored: ['colosos', 1, 0, 2, 2], howler: ['colosos', 0, 1, 2, 2], toxic: ['colosos', 1, 1, 2, 2],
+  gael: ['ninos', 0, 0, 2, 1], luna: ['ninos', 1, 0, 2, 1],
+  sara: ['nuevos', 0, 0, 2, 2], omar: ['nuevos', 1, 0, 2, 2], pilar: ['nuevos', 0, 1, 2, 2], hugo: ['nuevos', 1, 1, 2, 2],
+};
+
+// Suelos vistos desde arriba: celda [columna, fila] de img/suelos.jpg (3x2).
+export const FLOOR_CELLS = { sofa: [0, 0], kitchen: [1, 0], bath: [2, 0], bed: [0, 1], boxes: [1, 1], street: [2, 1] };
+
+// Recorta el borde de la casilla: las paredes las pinta el tablero.
+export function floor(kind, size) {
+  const [col, row] = FLOOR_CELLS[kind];
+  return sheet('suelos.jpg', 300, 200, `${col * 100 + 2} ${row * 100 + 2} 96 96`, size);
+}
+
+// Muebles vistos desde arriba: celda [columna, fila] de img/muebles.png (4x2).
+export const PIECE_CELLS = { sofa: [0, 0], table: [1, 0], bed: [2, 0], counter: [3, 0], bath: [0, 1], toilet: [1, 1], boxes: [2, 1], shelves: [3, 1] };
+export function furniture(name, size) {
+  const [col, row] = PIECE_CELLS[name];
+  return sheet('muebles.png', 400, 200, `${col * 100} ${row * 100} 100 100`, size);
+}
+
+// Miniaturas cenitales: celda [columna, fila] de img/fichas.png (5x2).
+export const SPRITE_CELLS = { police: [0, 0], muscle: [1, 0], walker: [2, 0], brute: [3, 0], runner: [4, 0],
+  colossus: [0, 1], mole: [1, 1], armored: [2, 1], howler: [3, 1], toxic: [4, 1] };
+export function sprite(name, x, y, size) {
+  const [col, row] = SPRITE_CELLS[name];
+  const svg = sheet('fichas.png', 500, 200, `${col * 100} ${row * 100} 100 100`, size);
+  svg.setAttribute('x', x);
+  svg.setAttribute('y', y);
+  return svg;
+}
+
+function sheet(file, width, height, viewBox, size) {
+  const svg = element('svg', { width: size, height: size, viewBox, preserveAspectRatio: 'none' });
+  svg.appendChild(element('image', { href: `img/${file}`, width, height, preserveAspectRatio: 'none' }));
+  return svg;
+}
+
+const element = (tag, attrs) => {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+
+// Iconos ilustrados: clave -> [hoja, columna, fila, columnas, filas].
+const grid = (file, cols, rows, keys) => keys.map((k, i) => [k, [file, i % cols, Math.floor(i / cols), cols, rows]]);
+export const ICON_CELLS = Object.fromEntries([
+  ...grid('iconos', 6, 5, ['bat', 'crowbar', 'axe', 'knives', 'pistol', 'shotgun',
+    'rifle', 'chainsaw', 'smg', 'flashlight', 'molotov', 'food',
+    'aaahh', 'generator', 'crate', 'move', 'door', 'search',
+    'noise', 'pass', 'shoot', 'hit', 'take', 'spawn',
+    'exit', 'start', 'heart', 'board', 'unboard', 'trade']),
+  ...grid('iconos2', 4, 3, ['machete', 'shovel', 'crossbow', 'revolver',
+    'nailgun', 'medkit', 'firecracker', 'energy',
+    'part', 'civilian', 'nest', 'kills']),
+]);
+
+// Las armas de caja usan el dibujo de su pariente.
+const ALIAS = { mazo: 'crowbar', cutter: 'chainsaw', golden: 'machete', militar: 'rifle', heavy: 'smg', twins: 'pistol', auto: 'shotgun', cannon: 'shotgun', harpoon: 'rifle' };
+for (const [key, like] of Object.entries(ALIAS)) ICON_CELLS[key] = ICON_CELLS[like];
+
 export function drawing(key, attrs = {}) {
+  if (ICON_CELLS[key]) {
+    const [file, col, row, cols, rows] = ICON_CELLS[key];
+    const svg = element('svg', { ...attrs, overflow: 'hidden', viewBox: `${col * 100 + 1} ${row * 100 + 1} 98 98` });
+    svg.appendChild(element('image', { href: `img/${file}.png`, width: cols * 100, height: rows * 100 }));
+    return svg;
+  }
+  if (PHOTOS[key]) {
+    const [file, col, row, cols, rows] = PHOTOS[key];
+    // El recorte entra un poco en la casilla para no coger la línea divisoria.
+    const svg = element('svg', { ...attrs, overflow: 'hidden', viewBox: `${col * 24 + 0.4} ${row * 24 + 0.4} 23.2 23.2`,
+      class: `${attrs.class || ''} photo` });
+    svg.appendChild(element('image', { href: `img/${file}.jpg`, width: cols * 24, height: rows * 24 }));
+    return svg;
+  }
   const svg = document.createElementNS(NS, 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', ...attrs })) svg.setAttribute(k, v);
   for (const [tag, props] of ART[key]) {

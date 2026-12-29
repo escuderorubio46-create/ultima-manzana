@@ -15,12 +15,12 @@ test('va a la zona visible más ruidosa', () => {
   go(s);
   assert.equal(z.zone, '3,0');
 });
-test('sin ver a nadie va a la más ruidosa; puerta cerrada bloquea', () => {
+test('sin ver a nadie va a la más ruidosa; sin camino abierto no se mueve', () => {
   const s = stateWith({ map: '..a' });
   put(s, { rest: '2,0' });
   const z = zombie(s, 'walker', '0,0');
   go(s); go(s);
-  assert.equal(z.zone, '1,0');
+  assert.equal(z.zone, '0,0');
 });
 test('atacar impide moverse; un solo superviviente recibe solo', () => {
   const s = stateWith({ map: '...' });

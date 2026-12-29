@@ -2,6 +2,8 @@ import { createState } from '../engine/state.js';
 import { generateBoard } from '../engine/map.js';
 import { createRng } from '../engine/rng.js';
 import { applyAction, reassign } from '../engine/game.js';
+import { nextChapter } from '../engine/campaign.js';
+import { CAMPAIGN } from '../engine/content.js';
 
 export const PREFIX = 'ultima-manzana-';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -24,20 +26,22 @@ export function resumeHost({ code, storage, ...options }) {
 
 const clean = name => typeof name === 'string' ? name.trim().slice(0, 20) : '';
 
-function serve({ peerFactory, storage, room, onState, onError = () => {}, probeMs = 3000 }) {
+function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark = () => {}, probeMs = 3000 }) {
+  const marked = new Map();
   const connections = new Map();
   const heard = new WeakMap();
   const probing = new Set();
   const view = you => ({ code: room.code, you, players: room.players, state: room.state });
   // La semilla y el orden de las barajas solo los tiene el anfitrión.
-  const redacted = you => ({ ...view(you), state: room.state && { ...room.state, decks: { ...room.state.decks, seed: 0, spawn: [], equipment: [] } } });
+  const redacted = you => ({ ...view(you), state: room.state && { ...room.state, decks: { ...room.state.decks, seed: 0, spawn: [], equipment: [], epic: [] } } });
 
   function publish() {
     if (room.state) for (const p of room.state.players) p.connected = room.players.find(x => x.id === p.id).connected;
     for (const [id, conn] of connections) conn.send({ t: 'state', ...redacted(id) });
-    onState(view('p1'));
+    // Se guarda antes de pintar: un fallo de la interfaz no debe perder la jugada.
     try { storage.setItem(`um-${room.code}`, JSON.stringify(room)); }
     catch { onError('No se ha podido guardar la partida en este navegador.'); }
+    onState(view('p1'));
   }
 
   const reject = (conn, message) => conn.send({ t: 'error', message, fatal: true });
@@ -92,12 +96,23 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, probeM
     return result;
   }
 
+  // Señalar no es jugar: vale en cualquier momento, como mucho una vez por segundo.
+  function mark(playerId, zone) {
+    const player = room.players.find(p => p.id === playerId);
+    if (!player || !room.state?.board.zones[zone] || Date.now() - (marked.get(playerId) || 0) < 1000) return;
+    marked.set(playerId, Date.now());
+    const note = { zone, name: player.name };
+    for (const conn of connections.values()) conn.send({ t: 'mark', ...note });
+    onMark(note);
+  }
+
   function accept(conn) {
     conn.on('data', msg => {
       heard.set(conn, (heard.get(conn) || 0) + 1);
       // Puede haber sido sustituida por una reconexión.
       const playerId = conn.playerId && connections.get(conn.playerId) === conn ? conn.playerId : null;
       if (msg?.t === 'join' && !conn.playerId && !conn.joining) join(conn, msg.name);
+      else if (msg?.t === 'mark' && playerId && typeof msg.zone === 'string') mark(playerId, msg.zone);
       else if (msg?.t === 'action' && playerId && msg.action) {
         const result = act(playerId, msg.action);
         if (!result.ok) conn.send({ t: 'error', message: result.error });
@@ -133,10 +148,21 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, probeM
   return {
     code: room.code,
     act: action => act('p1', action),
-    start({ difficulty, mission, seed = Math.floor(Math.random() * 2 ** 31) }) {
+    lobby() { room.state = null; publish(); },
+    mark: zone => mark('p1', zone),
+    nextChapter() {
+      const s = room.state;
+      const next = s?.campaign && s.result && nextChapter(s, Math.floor(Math.random() * 2 ** 31));
+      if (!next) return { ok: false, error: 'No hay más capítulos.' };
+      room.state = next;
+      publish();
+      return { ok: true };
+    },
+    start({ difficulty, mission, team, options, campaign = false, seed = Math.floor(Math.random() * 2 ** 31) }) {
       if (room.players.length < 4) return { ok: false, error: 'Hacen falta al menos 4 jugadores.' };
+      if (campaign) mission = CAMPAIGN[0];
       const board = generateBoard(difficulty, mission, createRng({ seed }));
-      room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board });
+      room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board, team, options, campaign: campaign ? { chapter: 0 } : null });
       publish();
       return { ok: true };
     },

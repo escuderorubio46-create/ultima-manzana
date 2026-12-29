@@ -56,10 +56,10 @@ test('coloso no sale en azul en fácil', () => {
 });
 test('reserva agotada: se colocan los que quedan y se activan', () => {
   const s = setup();
-  for (let i = 0; i < 35; i++) zombie(s, 'walker', '1,0');
+  for (let i = 0; i < 40; i++) zombie(s, 'walker', '1,0');
   deck(s, id('spawn', 'walker'));
   runSpawn(s, rng);
-  assert.equal(s.zombies.length, 35);
+  assert.equal(s.zombies.length, 40);
   assert.ok(s.zombies.every(z => z.zone === '2,0'));
 });
 test('mazo vacío rebaraja el descarte', () => {
@@ -79,6 +79,6 @@ test('naranja encola habilidad', () => {
   gainXp(s, 'iker', 19);
   assert.equal(getSurvivor(s, 'iker').actionsLeft, 4);
   assert.deepEqual(s.skillQueue, [{ survivorId: 'iker', level: 'orange' }]);
-  chooseSkill(s, 'lucky');
-  assert.ok(getSurvivor(s, 'iker').skills.includes('lucky'));
+  chooseSkill(s, 'range');
+  assert.ok(getSurvivor(s, 'iker').skills.includes('range'));
 });

@@ -1,6 +1,6 @@
-import { SPAWN_DECK, ZOMBIES, THRESHOLDS, DANGER, DIFFICULTY, SURVIVORS } from './content.js';
+import { SPAWN_DECK, ZOMBIES, ABOMINATIONS, zombieName, THRESHOLDS, DANGER, DIFFICULTY, SURVIVORS } from './content.js';
 import { getSurvivor } from './state.js';
-import { addLog, label, gainXp } from './survivor.js';
+import { addLog, label, gainXp, announce } from './survivor.js';
 import { startActivation, runZombiePhase } from './zombies.js';
 
 export { gainXp };
@@ -10,12 +10,18 @@ export function dangerLevel(state) {
   return [...DANGER].reverse().find(level => xp >= THRESHOLDS[level]);
 }
 
-function place(state, type, count, zone) {
-  const left = ZOMBIES[type].reserve - state.zombies.filter(z => z.type === type).length;
+function place(state, type, count, zone, rng) {
+  const fest = type === 'colossus' && state.options?.fest;
+  const left = (fest ? Object.keys(ABOMINATIONS).length : ZOMBIES[type].reserve) - state.zombies.filter(z => z.type === type).length;
   const ids = [];
   for (let i = 0; i < Math.min(count, left); i++) {
     const id = `z${++state.nextId}`;
-    state.zombies.push({ id, type, zone });
+    const z = { id, type, zone };
+    if (type === 'colossus') {
+      const free = Object.keys(ABOMINATIONS).filter(k => !fest || !state.zombies.some(q => q.variant === k));
+      z.variant = free[Math.floor(rng.next() * free.length)];
+    }
+    state.zombies.push(z);
     ids.push(id);
   }
   return { ids, short: count > left };
@@ -32,6 +38,7 @@ function drawOne(state, zone, rng) {
   const card = SPAWN_DECK[cardId];
   const level = dangerLevel(state);
   const name = ZOMBIES[card.type].name;
+  announce(state, { kind: 'spawn', card: card.id, zone, level });
   const skip = card.kind === 'colossus' && level === 'blue' && !DIFFICULTY[state.difficulty].blueColossus;
   if (card.kind === 'none' || skip) return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
   if (card.kind === 'extra') {
@@ -43,10 +50,14 @@ function drawOne(state, zone, rng) {
   }
   const count = card.n[level];
   if (!count) return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
-  const { ids, short } = place(state, card.type, count, zone);
+  const { ids, short } = place(state, card.type, count, zone, rng);
   addLog(state, 'Aparición', `${label(zone)}: ${ids.length} ${name}(es)${card.kind === 'rush' ? ', ¡atacan ya!' : '.'}`);
   if (card.kind === 'rush') startActivation(state, ids);
-  if (short) startActivation(state, allOf(state, card.type));
+  for (const z of state.zombies.filter(q => ids.includes(q.id) && q.variant)) addLog(state, 'Aparición', `¡${zombieName(z)}! ${ABOMINATIONS[z.variant].text}`);
+  if (short) {
+    startActivation(state, allOf(state, card.type));
+    if (card.type === 'runner') startActivation(state, allOf(state, card.type));
+  }
 }
 
 export function continueSpawn(state, rng) {

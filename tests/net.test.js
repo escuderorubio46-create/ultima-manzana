@@ -62,7 +62,8 @@ test('séptimo jugador y nombre ocupado rechazados', async () => {
 });
 test('acción del invitado: el anfitrión decide quién es', async () => {
   const { host, guests } = await room();
-  host.start(config);
+  // Se reparte hasta que el hacha, y con ella el primer turno, caigan en el anfitrión.
+  for (let i = 0; i < 80; i++) { host.start(config); await tick(); if (!guests[0].view.state.turn && !guests[0].view.state.first) break; }
   guests[0].api.act({ type: 'noise', survivorId: 'bruno' });
   assert.match(guests[0].errors.at(-1), /turno/);
   assert.ok(host.act({ type: 'pass', survivorId: 'vera' }).ok);
@@ -103,4 +104,33 @@ test('los invitados no reciben la semilla ni el orden de las barajas, y aún pue
   assert.equal(decks.seed, 0);
   assert.deepEqual(decks.spawn, []);
   assert.deepEqual(decks.equipment, []);
+});
+
+test('cualquiera señala una zona y la ven todos, sin ráfagas', async () => {
+  const peerFactory = network(), seen = [];
+  const host = createHost({ peerFactory, storage: memory(), name: 'Ana', onState() {}, onMark: m => seen.push(['host', m]) });
+  await tick();
+  const guest = joinRoom({ peerFactory, code: host.code, name: 'Leo', onState() {}, onError() {}, onMark: m => seen.push(['guest', m]) });
+  for (const name of ['B', 'C']) joinRoom({ peerFactory, code: host.code, name, onState() {}, onError() {} });
+  for (let i = 0; i < 8; i++) await tick();
+  assert.ok(host.start({ difficulty: 'easy', mission: 'salida', seed: 7 }).ok);
+  for (let i = 0; i < 5; i++) await tick();
+  guest.mark('1,1');
+  guest.mark('2,2');
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(seen.map(([who, m]) => [who, m.zone, m.name]), [['guest', '1,1', 'Leo'], ['host', '1,1', 'Leo']]);
+});
+test('la campaña avanza de capítulo desde el anfitrión', async () => {
+  const peerFactory = network();
+  let view;
+  const host = createHost({ peerFactory, storage: memory(), name: 'Ana', onState: v => { view = v; } });
+  await tick();
+  for (const name of ['B', 'C', 'D']) joinRoom({ peerFactory, code: host.code, name, onState() {}, onError() {} });
+  for (let i = 0; i < 8; i++) await tick();
+  assert.ok(host.start({ difficulty: 'easy', mission: 'aguantar', campaign: true }).ok);
+  assert.equal(view.state.mission, 'salida');
+  assert.equal(host.nextChapter().ok, false);
+  view.state.result = 'won';
+  assert.ok(host.nextChapter().ok);
+  assert.equal(view.state.mission, 'evacuacion');
 });

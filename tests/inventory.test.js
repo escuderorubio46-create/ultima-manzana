@@ -1,3 +1,4 @@
+import { EPIC } from '../js/engine/content.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stateWith, zombie, card, fixedRng } from './helpers.js';
@@ -79,7 +80,7 @@ test('objetivo da 5 puntos; la caja da arma especial', () => {
   assert.equal(s.collected, 1);
   s.board.zones['2,0'].objective = 'crate';
   takeObjective(s, 'iker', rng);
-  assert.ok(['chainsaw', 'smg'].includes(v.hands[1].key));
+  assert.ok(EPIC.includes(v.hands[1].key));
   assert.equal(takeObjective(s, 'iker', rng).ok, false);
 });
 test('hacer ruido', () => {

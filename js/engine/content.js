@@ -1,48 +1,88 @@
 export const SURVIVORS = [
-  { id: 'vera', name: 'Vera', job: 'cartera', skill: 'freeMove', orange: ['diceMelee', 'range'], red: ['diceRanged', 'tough', 'lucky'] },
-  { id: 'bruno', name: 'Bruno', job: 'chatarrero', skill: 'freeSearch', orange: ['damageMelee', 'tough'], red: ['diceMelee', 'diceRanged', 'lucky'] },
-  { id: 'nadia', name: 'Nadia', job: 'acróbata', skill: 'slip', orange: ['diceMelee', 'lucky'], red: ['damageMelee', 'diceRanged', 'tough'] },
-  { id: 'teo', name: 'Teo', job: 'repartidor', skill: 'sprint', orange: ['diceRanged', 'tough'], red: ['diceMelee', 'range', 'lucky'] },
-  { id: 'lola', name: 'Lola', job: 'cocinera', skill: 'matched', orange: ['diceMelee', 'diceRanged'], red: ['damageMelee', 'tough', 'lucky'] },
-  { id: 'iker', name: 'Iker', job: 'cazador', skill: 'sniper', orange: ['range', 'lucky'], red: ['diceRanged', 'tough', 'diceMelee'] },
+  { id: 'vera', name: 'Vera', job: 'cartera', skill: 'freeMove', orange: ['freeMelee', 'stride'], red: ['diceRanged', 'tough', 'lucky'] },
+  { id: 'bruno', name: 'Bruno', job: 'chatarrero', skill: 'freeSearch', orange: ['damageMelee', 'shove'], red: ['reaper', 'plusMelee', 'regen'] },
+  { id: 'nadia', name: 'Nadia', job: 'acróbata', skill: 'slip', orange: ['jump', 'diceMelee'], red: ['freeCombat', 'damageMelee', 'tough'] },
+  { id: 'teo', name: 'Teo', job: 'repartidor', skill: 'sprint', orange: ['freeRanged', 'tough'], red: ['diceMelee', 'range', 'ambidextrous'] },
+  { id: 'lola', name: 'Lola', job: 'cocinera', skill: 'matched', orange: ['diceMelee', 'diceRanged'], red: ['ambidextrous', 'medic', 'lucky'] },
+  { id: 'iker', name: 'Iker', job: 'cazador', skill: 'sniper', orange: ['range', 'plusRanged'], red: ['freeRanged', 'diceRanged', 'tough'] },
+  { id: 'sara', name: 'Sara', job: 'enfermera', skill: 'medic', orange: ['freeSearch', 'tough'], red: ['freeCombat', 'regen', 'diceMelee'] },
+  { id: 'omar', name: 'Omar', job: 'taxista', skill: 'range', orange: ['freeMove', 'plusRanged'], red: ['charge', 'lucky', 'diceRanged'] },
+  { id: 'pilar', name: 'Pilar', job: 'cerrajera', skill: 'lucky', orange: ['searchAgain', 'plusMelee'], red: ['shove', 'jump', 'damageMelee'] },
+  { id: 'hugo', name: 'Hugo', job: 'bombero', skill: 'damageMelee', orange: ['charge', 'tough'], red: ['reaper', 'freeMelee', 'diceMelee'] },
+  // Niños: aguantan 2 heridas y se escabullen una vez por turno.
+  { id: 'gael', name: 'Gael', job: 'niño', kid: true, skill: 'lucky', orange: ['freeMove', 'shove'], red: ['freeSearch', 'plusRanged', 'diceRanged'] },
+  { id: 'luna', name: 'Luna', job: 'niña', kid: true, skill: 'sprint', orange: ['searchAgain', 'jump'], red: ['freeMelee', 'plusMelee', 'lucky'] },
 ];
+export const maxWounds = id => (SURVIVORS.find(s => s.id === id).kid ? 2 : 3);
+export const TEAM_SIZE = 6;
 
 export const SKILLS = {
   freeMove: '1 movimiento gratis', freeSearch: '1 búsqueda gratis', slip: 'Escabullirse', sprint: 'Carrera',
   matched: 'Parejas', sniper: 'Puntería', action: '+1 acción', diceMelee: '+1 dado cuerpo a cuerpo',
   diceRanged: '+1 dado a distancia', range: '+1 alcance', damageMelee: '+1 daño cuerpo a cuerpo',
   lucky: 'Afortunado', tough: 'Duro',
+  freeCombat: '1 combate gratis', freeMelee: '1 golpe gratis', freeRanged: '1 disparo gratis', plusMelee: '+1 al resultado cuerpo a cuerpo',
+  plusRanged: '+1 al resultado a distancia', reaper: 'Segador cuerpo a cuerpo', regen: 'Regeneración', searchAgain: 'Búsqueda múltiple', ambidextrous: 'Ambidiestro', medic: 'Médico', shove: 'Empujón',
+  jump: 'Salto', charge: 'Carga', stride: 'Zancada',
 };
 
-const w = (name, dice, acc, dmg, min, max, noisy, opens, dual = false) => ({ name, dice, acc, dmg, min, max, noisy, opens, dual });
+// El reglamento no trae la lista de características: las cifras son nuestras, con las proporciones del original.
+const w = (name, dice, acc, dmg, min, max, noisy, opens, dual = false, extra = {}) => ({ name, dice, acc, dmg, min, max, noisy, opens, dual, noisyDoor: noisy, ...extra });
 export const WEAPONS = {
   bat: w('Bate', 1, 3, 1, 0, 0, false, false),
   crowbar: w('Palanca', 1, 4, 1, 0, 0, false, true),
-  axe: w('Hacha', 1, 4, 2, 0, 0, true, true),
-  knives: w('Cuchillos', 2, 4, 1, 0, 0, false, false, true),
-  pistol: w('Pistola', 1, 4, 1, 0, 1, true, false, true),
-  shotgun: w('Escopeta', 2, 4, 1, 0, 1, true, false),
-  rifle: w('Rifle', 1, 4, 2, 1, 3, true, false),
-  chainsaw: w('Sierra mecánica', 5, 5, 2, 0, 0, true, true),
-  smg: w('Ametralladora', 5, 5, 1, 0, 2, true, false),
+  axe: w('Hacha', 1, 4, 2, 0, 0, false, true, false, { noisyDoor: true }),
+  katana: w('Katana', 2, 4, 1, 0, 0, false, false),
+  knives: w('Kukri', 2, 4, 1, 0, 0, false, false, true),
+  machete: w('Machete', 1, 4, 2, 0, 0, false, false, true),
+  chainsaw: w('Motosierra', 5, 5, 2, 0, 0, true, true),
+  pistol: w('Pistola', 1, 4, 1, 0, 1, true, false, true, { ammo: 'ammo' }),
+  smg: w('Subfusil', 3, 5, 1, 0, 1, true, false, true, { ammo: 'ammo' }),
+  rifle: w('Rifle de precisión', 1, 3, 2, 1, 3, true, false, false, { ammo: 'ammo', sniper: true }),
+  shotgun: w('Escopeta', 2, 4, 2, 0, 1, true, false, false, { ammo: 'shells' }),
+  sawedoff: w('Recortada', 2, 3, 1, 0, 1, true, false, true, { ammo: 'shells', reload: true }),
+  // Armas de las cajas.
+  mazo: w('Mazo de obra', 3, 4, 3, 0, 0, true, true),
+  cutter: w('Cortadora radial', 5, 4, 3, 0, 0, true, true),
+  golden: w('Katana dorada', 4, 3, 2, 0, 0, false, false),
+  militar: w('Rifle militar', 1, 3, 3, 1, 3, true, false, false, { ammo: 'ammo', sniper: true }),
+  heavy: w('Ametralladora pesada', 5, 4, 1, 0, 2, true, false, false, { ammo: 'ammo' }),
+  twins: w('Pistolas gemelas', 4, 3, 1, 0, 1, true, false, false, { ammo: 'ammo' }),
+  auto: w('Escopeta automática', 3, 4, 2, 0, 1, true, false, false, { ammo: 'shells' }),
+  cannon: w('Recortada doble', 4, 3, 2, 0, 1, true, false, false, { ammo: 'shells', reload: true }),
+  harpoon: w('Lanzaarpones', 2, 3, 3, 0, 2, false, false),
 };
 
 export const ITEMS = {
-  flashlight: { name: 'Linterna' }, molotov: { name: 'Cóctel incendiario' },
-  food: { name: 'Comida' }, aaahh: { name: '¡Aaahh!' },
+  flashlight: { name: 'Linterna', text: 'Robas 2 cartas al buscar' }, molotov: { name: 'Cóctel incendiario', text: 'Elimina todo lo que haya en la zona' },
+  food: { name: 'Comida', text: 'Comerla: +2 puntos' }, aaahh: { name: '¡Aaahh!' },
+  ammo: { name: 'Balas de sobra', text: 'Repite la tirada con armas de balas' },
+  shells: { name: 'Cartuchos de sobra', text: 'Repite la tirada con armas de cartuchos' },
 };
 export const cardName = key => (WEAPONS[key] || ITEMS[key]).name;
 
 export const STARTING = ['bat', 'crowbar', 'axe', 'pistol', 'pistol', 'pistol'];
-export const EQUIPMENT = { bat: 2, crowbar: 3, axe: 3, knives: 4, pistol: 4, shotgun: 3, rifle: 2, flashlight: 3, molotov: 3, food: 6, aaahh: 4 };
-export const EPIC = ['chainsaw', 'smg'];
+export const EQUIPMENT = { aaahh: 4, food: 6, chainsaw: 2, crowbar: 1, axe: 1, flashlight: 2, katana: 2, knives: 2,
+  machete: 4, molotov: 4, pistol: 1, ammo: 3, shells: 3, sawedoff: 4, shotgun: 2, rifle: 2, smg: 2 };
+export const EPIC = ['mazo', 'cutter', 'golden', 'militar', 'heavy', 'twins', 'auto', 'cannon', 'harpoon'];
+export const EPIC_DECK = [...EPIC, 'aaahh', 'aaahh'];
 
 export const ZOMBIES = {
-  walker: { name: 'caminante', hp: 1, xp: 1, reserve: 35, priority: 2 },
-  brute: { name: 'robusto', hp: 2, xp: 1, reserve: 14, priority: 1 },
-  runner: { name: 'corredor', hp: 1, xp: 1, reserve: 14, priority: 3 },
+  walker: { name: 'caminante', hp: 1, xp: 1, reserve: 40, priority: 2 },
+  brute: { name: 'gordo', hp: 2, xp: 1, reserve: 16, priority: 1 },
+  runner: { name: 'corredor', hp: 1, xp: 1, reserve: 16, priority: 3 },
   colossus: { name: 'coloso', hp: 3, xp: 5, reserve: 1, priority: 1 },
 };
+
+// Las cuatro variantes del coloso, con los efectos de las abominaciones de la 2ª edición. Solo hay uno en mesa.
+export const ABOMINATIONS = {
+  mole: { name: 'coloso', hp: 3, text: 'Daño 3 para derribarlo.' },
+  armored: { name: 'coloso blindado', hp: 3, text: 'Un cóctel en su zona solo lo mata a él.' },
+  howler: { name: 'coloso aullador', hp: 3, text: 'Es el primero en la prioridad de blancos.' },
+  toxic: { name: 'coloso tóxico', hp: 3, text: 'En su zona no se puede combatir.' },
+};
+export const hpOf = z => (z.variant ? ABOMINATIONS[z.variant] : ZOMBIES[z.type]).hp;
+export const zombieName = z => (z.variant ? ABOMINATIONS[z.variant] : ZOMBIES[z.type]).name;
 
 export const DANGER = ['blue', 'yellow', 'orange', 'red'];
 export const THRESHOLDS = { blue: 0, yellow: 7, orange: 19, red: 43 };
@@ -63,10 +103,32 @@ export const SPAWN_DECK = [
   ...['walker', 'brute', 'runner', 'walker'].map(t => spawn('extra', t, n(0, 0, 0, 0))),
 ].map((c, i) => ({ id: i, ...c }));
 
+// Mazo recortado: la mitad suave o la dura de cada clase, siempre con las activaciones extra.
+export function spawnIds(cards = 'all') {
+  const total = c => Object.values(c.n).reduce((a, b) => a + b);
+  return ['spawn', 'rush', 'none', 'colossus', 'extra'].flatMap(kind => {
+    const list = SPAWN_DECK.filter(c => c.kind === kind).sort((a, b) => total(a) - total(b));
+    if (kind === 'extra' || cards === 'all') return list.map(c => c.id);
+    const half = Math.ceil(list.length / 2);
+    // Las cartas vacías solo se quedan en el mazo suave.
+    if (kind === 'none') return cards === 'soft' ? list.map(c => c.id) : [];
+    return (cards === 'soft' ? list.slice(0, half) : list.slice(-half)).map(c => c.id);
+  });
+}
+
 export const MISSIONS = {
-  salida: { name: 'Salida', goal: 'Recoged 3 raciones y llevad a todos a la salida sin zombis en ella.', objective: 'food', count: 3 },
+  salida: { name: 'Salida', goal: 'Buscad hasta reunir 3 cartas de comida y llevad a todos a la salida sin zombis en ella.', objective: 'food', count: 3, escape: true, cards: true },
   apagon: { name: 'Apagón', goal: 'Activad los 3 generadores.', objective: 'generator', count: 3 },
-  aguantar: { name: 'Aguantar', goal: 'Llevad a un superviviente hasta el nivel rojo (43 puntos).', objective: null, count: 0 },
+  antena: { name: 'Antena', goal: 'Recoged las 4 cajas con piezas para pedir ayuda por radio.', objective: 'part', count: 4 },
+  rescate: { name: 'Rescate', goal: 'Encontrad a los 2 vecinos atrapados y llevad a todos a la salida sin zombis en ella.', objective: 'civilian', count: 2, escape: true },
+  nidos: { name: 'Nidos', goal: 'Quemad los 3 nidos. No se puede con zombis delante.', objective: 'nest', count: 3, clear: true },
+  purga: { name: 'Purga', goal: 'Abatid 30 zombis.', objective: null, count: 0, kills: 30 },
+  evacuacion: { name: 'Evacuación', goal: 'Activad 2 generadores y después llevad a todos a la salida.', objective: 'generator', count: 2, escape: true },
+  fumigacion: { name: 'Fumigación', goal: 'Quemad 2 nidos sin zombis delante y después llevad a todos a la salida.', objective: 'nest', count: 2, clear: true, escape: true },
+  limpieza: { name: 'Limpieza', goal: 'Cerrad todas las entradas de zombis: 1 acción en la zona, sin zombis en ella.', objective: null, count: 0, neutralize: true },
+  arsenal: { name: 'Arsenal', goal: 'Abrid 4 cajas de armas y llevad a todos a la salida.', objective: null, count: 4, crates: 4, escape: true },
+  leyenda: { name: 'Leyenda', goal: 'Llevad a un superviviente hasta el nivel rojo (43 puntos).', objective: null, count: 0 },
+  aguantar: { name: 'Aguantar', goal: 'Llevad a un superviviente hasta el nivel naranja (19 puntos).', objective: null, count: 0 },
 };
 
 export const DIFFICULTY = {
@@ -74,3 +136,13 @@ export const DIFFICULTY = {
   medium: { name: 'Media', cols: 3, rows: 2, spawns: 3, dark: 0.45, blueColossus: false },
   hard: { name: 'Difícil', cols: 3, rows: 3, spawns: 4, dark: 0.65, blueColossus: true },
 };
+
+// Objetivo secundario: opcional, premia con un arma especial.
+export const SIDE = {
+  coloso: 'Abatid a un coloso.',
+  edificios: 'Abrid todos los edificios.',
+  buscadores: 'Que los seis hayan buscado alguna vez.',
+  ileso: 'Llegad a la ronda 5 sin ninguna herida.',
+};
+
+export const CAMPAIGN = ['salida', 'evacuacion', 'fumigacion'];

@@ -5,7 +5,7 @@ import { getSurvivor } from './state.js';
 import { hasSkill, addLog, label } from './survivor.js';
 import { wound } from './combat.js';
 
-const survivorsIn = (state, zone) => state.survivors.filter(v => v.zone === zone);
+const survivorsIn = (state, zone) => state.survivors.filter(v => v.zone === zone && !v.escaped);
 const noiseAt = (state, zone) => (state.noise[zone] || 0) + survivorsIn(state, zone).length;
 const loudest = (state, zones) => {
   const max = Math.max(0, ...zones.map(z => noiseAt(state, z)));
@@ -21,12 +21,25 @@ function nextSteps(state, zombie) {
   const exits = neighbors(state.board, zombie.zone).filter(n => !n.edge.door || n.edge.open).map(n => n.id);
   const steps = new Set();
   for (const target of targetZones(state, zombie)) {
-    // Si una puerta cerrada corta el camino, avanzan hasta ella.
-    let dist = distancesFrom(state.board, target);
-    if (!dist.has(zombie.zone)) dist = distancesFrom(state.board, target, true);
+    // Sin camino abierto no se mueven.
+    const dist = distancesFrom(state.board, target);
+    if (!dist.has(zombie.zone)) continue;
     for (const e of exits) if (dist.get(e) === dist.get(zombie.zone) - 1) steps.add(e);
   }
   return [...steps].sort();
+}
+
+// Lo que harán si nadie cambia nada: para planear en voz alta.
+export function zombieIntent(state) {
+  const groups = new Map();
+  for (const z of state.zombies) {
+    if (!groups.has(z.zone)) groups.set(z.zone, []);
+    groups.get(z.zone).push(z);
+  }
+  return [...groups].map(([from, list]) => {
+    const attack = survivorsIn(state, from).length > 0;
+    return { from, to: attack ? [] : nextSteps(state, list[0]), count: list.length, attack };
+  });
 }
 
 export function startActivation(state, ids) {
@@ -38,6 +51,8 @@ export const zombiesBusy = state => state.zphase.queue.length > 0 || state.zphas
 function plan(state, ids) {
   const active = state.zombies.filter(z => ids.includes(z.id));
   const attacks = {}, moves = {};
+  // Duro vuelve a servir en cada ataque.
+  state.survivors.forEach(v => { delete v.used.tough; });
   for (const z of active) {
     if (survivorsIn(state, z.zone).length) attacks[z.zone] = (attacks[z.zone] || 0) + 1;
     else (moves[`${z.zone}|${z.type}`] ||= []).push(z);

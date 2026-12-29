@@ -1,6 +1,6 @@
 import { PREFIX } from './host.js';
 
-export function joinRoom({ peerFactory, code, name, onState, onError, timeoutMs = 15000 }) {
+export function joinRoom({ peerFactory, code, name, onState, onError, onMark = () => {}, timeoutMs = 15000 }) {
   const peer = peerFactory();
   let conn, left = false;
   const lost = () => { if (!left) onError('Se ha perdido la conexión con el anfitrión. Recarga y vuelve a entrar con el mismo nombre.'); };
@@ -17,12 +17,14 @@ export function joinRoom({ peerFactory, code, name, onState, onError, timeoutMs 
       clearTimeout(timer);
       if (msg?.t === 'state') onState(msg);
       else if (msg?.t === 'ping') conn.send({ t: 'pong' });
+      else if (msg?.t === 'mark') onMark(msg);
       else if (msg?.t === 'error') { if (msg.fatal) left = true; onError(msg.message); }
     });
     conn.on('close', lost);
   });
   const api = {
     act: action => conn?.send({ t: 'action', action }),
+    mark: zone => conn?.send({ t: 'mark', zone }),
     leave() { left = true; clearTimeout(timer); conn?.close(); peer.destroy?.(); },
   };
   globalThis.addEventListener?.('pagehide', () => api.leave());

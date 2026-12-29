@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stateWith, zombie, card, fixedRng } from './helpers.js';
-import { applyAction } from '../js/engine/game.js';
+import { applyAction, deciderId } from '../js/engine/game.js';
 import { createState } from '../js/engine/state.js';
 import { generateBoard } from '../js/engine/map.js';
 import { createRng } from '../js/engine/rng.js';
@@ -57,7 +57,7 @@ test('con decisión pendiente solo resuelve el primer jugador', () => {
 });
 test('misiones se ganan al cumplirse', () => {
   const a = stateWith({ map: '....', mission: 'salida' });
-  a.board.zones['3,0'].exit = true; a.collected = 3;
+  a.board.zones['3,0'].exit = true; a.survivors[0].backpack = [card('food', 'x'), card('food', 'y'), card('food', 'z')];
   a.survivors.forEach(v => { v.zone = '3,0'; });
   act(a, 'p1', { type: 'noise', survivorId: 'vera' });
   assert.equal(a.result, 'won');
@@ -98,7 +98,7 @@ test('200 partidas al azar sin excepciones', () => {
     const s = createState({ difficulty, mission, players: players(4), seed, board });
     for (let i = 0; i < 300 && !s.result; i++) {
       if (s.pending) {
-        const who = s.pending.kind === 'skill' ? get(s, s.pending.ctx.survivorId).ownerId : s.players[s.first].id;
+        const who = deciderId(s);
         const kind = s.pending.kind;
         assert.ok(applyAction(s, who, { type: "resolve", choice: pick(s.pending.options) }).ok, `${seed} ${kind}`);
         continue;

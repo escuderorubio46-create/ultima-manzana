@@ -1,5 +1,5 @@
 import { neighbors } from './map.js';
-import { WEAPONS, EPIC, THRESHOLDS } from './content.js';
+import { WEAPONS, EPIC, THRESHOLDS, MISSIONS, ZOMBIES, SURVIVORS } from './content.js';
 import { getSurvivor } from './state.js';
 
 export const ok = extra => ({ ok: true, ...extra });
@@ -7,6 +7,8 @@ export const fail = error => ({ ok: false, error });
 export const hasSkill = (s, key) => s.skills.includes(key);
 export const zombiesIn = (state, zone) => state.zombies.filter(z => z.zone === zone);
 export const addNoise = (state, zone) => { state.noise[zone] = (state.noise[zone] || 0) + 1; };
+// Los objetos que no son armas funcionan desde cualquier hueco.
+export const hasItem = (s, key) => [...s.hands, ...s.backpack].some(c => c.key === key);
 const NO_ACTIONS = 'No quedan acciones suficientes.';
 export const carOf = (state, id) => state.cars.find(c => c.riders.includes(id));
 const IN_CAR = 'Primero baja del coche.';
@@ -16,22 +18,29 @@ export function move(state, id, path) {
   const s = getSurvivor(state, id);
   if (carOf(state, id)) return fail(IN_CAR);
   if (!Array.isArray(path) || !path.length) return fail('Elige una zona.');
-  const sprint = path.length > 1;
-  if (sprint && (!hasSkill(s, 'sprint') || s.used.sprint || path.length > 3)) return fail('No puedes correr tanto.');
-  const slip = hasSkill(s, 'slip');
+  const far = path.length > 1;
+  const can = (k, max) => hasSkill(s, k) && !s.used[k] && path.length <= max;
+  // Cómo se recorre: la Carga es gratis con 1 o 2 zonas; si no, para 2 o más, primero lo que no se gasta.
+  const how = can('charge', 2) && zombiesIn(state, path.at(-1)).length ? 'charge'
+    : !far ? null : hasSkill(s, 'stride') && path.length === 2 ? 'stride' : can('jump', 2) ? 'jump' : can('sprint', 3) ? 'sprint' : false;
+  if (how === false) return fail('No puedes correr tanto.');
+  // Los niños se escabullen en un movimiento de una zona, una vez por turno.
+  const sneak = !far && !hasSkill(s, 'slip') && SURVIVORS.find(d => d.id === id).kid && !s.used.sneak && zombiesIn(state, s.zone).length > 0;
+  const slip = hasSkill(s, 'slip') || sneak;
   let at = s.zone;
   for (let i = 0; i < path.length; i++) {
     const n = neighbors(state.board, at).find(x => x.id === path[i]);
     if (!n || (n.edge.door && !n.edge.open)) return fail('No hay paso hasta esa zona.');
     at = path[i];
-    if (!slip && i < path.length - 1 && zombiesIn(state, at).length) return fail('Los zombis cortan la carrera.');
+    if (!slip && how !== 'jump' && i < path.length - 1 && zombiesIn(state, at).length) return fail('Los zombis cortan la carrera.');
   }
-  const free = !sprint && hasSkill(s, 'freeMove') && !s.used.freeMove;
-  const cost = (free ? 0 : 1) + (slip ? 0 : zombiesIn(state, s.zone).length);
+  const free = !far && hasSkill(s, 'freeMove') && !s.used.freeMove;
+  const cost = (free || how === 'charge' ? 0 : 1) + (slip ? 0 : zombiesIn(state, s.zone).length);
   if (s.actionsLeft < cost) return fail(NO_ACTIONS);
   s.actionsLeft -= cost;
   if (free) s.used.freeMove = true;
-  if (sprint) s.used.sprint = true;
+  if (far && how !== 'stride') s.used[how] = true;
+  if (sneak) s.used.sneak = true;
   s.zone = at;
   return ok();
 }
@@ -47,7 +56,7 @@ export function openDoor(state, id, targetZoneId) {
   if (s.actionsLeft < 1) return fail(NO_ACTIONS);
   s.actionsLeft--;
   n.edge.open = true;
-  if (openers.every(c => WEAPONS[c.key].noisy)) addNoise(state, s.zone);
+  if (openers.every(c => WEAPONS[c.key].noisyDoor)) addNoise(state, s.zone);
   const inside = [state.board.zones[targetZoneId], state.board.zones[s.zone]].find(z => z.room);
   const room = inside.building || inside.room;
   if (state.openedRooms.includes(room)) return ok();
@@ -58,6 +67,29 @@ export function openDoor(state, id, targetZoneId) {
 // El equipo inicial y las armas especiales no vuelven al mazo.
 export function discard(state, cards) {
   state.decks.equipmentDiscard.push(...cards.filter(c => !/^s\d/.test(c.id) && !EPIC.includes(c.key)));
+}
+
+// Un ¡Aaahh! trae un caminante; sin miniaturas, los que hay se activan.
+function scream(state, zone) {
+  const walkers = state.zombies.filter(z => z.type === 'walker');
+  if (walkers.length < ZOMBIES.walker.reserve) state.zombies.push({ id: `z${++state.nextId}`, type: 'walker', zone });
+  else state.zphase.passes.push(walkers.map(z => z.id));
+}
+
+// Carta de arriba de las cajas de armas; si sale un ¡Aaahh!, grita y no da nada.
+function drawEpic(state, s) {
+  const card = state.decks.epic.pop();
+  if (!card) return null;
+  announce(state, { kind: 'find', key: card.key, who: s.id });
+  if (card.key === 'aaahh') { scream(state, s.zone); return null; }
+  stow(s, card);
+  s.freeReorg = true;
+  return card;
+}
+
+// Cartas a la vista de toda la mesa: apariciones y hallazgos.
+export function announce(state, entry) {
+  state.shown = [...state.shown || [], { n: (state.shown?.at(-1)?.n || 0) + 1, ...entry }].slice(-12);
 }
 
 export function drawCard(deck, discard, rng) {
@@ -77,30 +109,50 @@ export function search(state, id, rng) {
   const police = zone.kind !== 'building' && carHere(state, s, 'police');
   if (zone.kind !== 'building' && !police) return fail('Solo se busca en edificios o en un coche de policía.');
   if (zombiesIn(state, s.zone).length) return fail('No puedes buscar con zombis delante.');
-  if (s.searched) return fail('Ya has buscado este turno.');
+  if (s.searched && !hasSkill(s, 'searchAgain')) return fail('Ya has buscado este turno.');
   const free = hasSkill(s, 'freeSearch') && !s.used.freeSearch;
   if (!free && s.actionsLeft < 1) return fail(NO_ACTIONS);
   if (free) s.used.freeSearch = true; else s.actionsLeft--;
   s.searched = true;
-  const draws = s.hands.some(c => c.key === 'flashlight') ? 2 : 1;
+  state.stats[s.id].searches++;
+  const draws = hasItem(s, 'flashlight') ? 2 : 1;
   const found = [];
   let kept = 0;
   // En el coche de policía se roba hasta que sale un arma; lo demás se descarta.
-  for (let i = 0; police ? !kept && i < 40 : i < draws; i++) {
+  for (let i = 0; police ? kept < draws && i < 60 : i < draws; i++) {
     const card = drawCard(state.decks.equipment, state.decks.equipmentDiscard, rng);
     if (!card) break;
     found.push(card.key);
     if (card.key === 'aaahh') {
       state.decks.equipmentDiscard.push(card);
-      state.zombies.push({ id: `z${++state.nextId}`, type: 'walker', zone: s.zone });
+      scream(state, s.zone);
       break;
     }
     if (police && !WEAPONS[card.key]) { discard(state, [card]); continue; }
     stow(s, card);
     kept++;
+    // Parejas: de un arma dual se toma también la otra copia del mazo, y se baraja.
+    if (hasSkill(s, 'matched') && WEAPONS[card.key]?.dual) {
+      const twin = state.decks.equipment.findIndex(c => c.key === card.key);
+      if (twin >= 0) {
+        stow(s, state.decks.equipment.splice(twin, 1)[0]);
+        found.push(card.key);
+        rng.shuffle(state.decks.equipment);
+      }
+    }
   }
   s.freeReorg = true;
+  for (const key of found) announce(state, { kind: 'find', key, who: s.id });
   return ok({ found });
+}
+
+// Premio del objetivo secundario: un arma especial a quien menos carga.
+export function reward(state) {
+  const load = s => s.hands.length + s.backpack.length;
+  const s = state.survivors.filter(v => !v.escaped).sort((a, b) => load(a) - load(b))[0];
+  let card = null;
+  while (!card && state.decks.epic.length) card = drawEpic(state, s);
+  return { s, key: card?.key };
 }
 
 export function reorganize(state, id, { hands = [], backpack = [] } = {}) {
@@ -109,8 +161,13 @@ export function reorganize(state, id, { hands = [], backpack = [] } = {}) {
   const all = [...s.hands, ...s.backpack, ...s.found];
   const ids = [...hands, ...backpack];
   if (new Set(ids).size !== ids.length || ids.some(i => !all.some(c => c.id === i))) return fail('Esas cartas no son tuyas.');
-  if (!s.freeReorg && s.actionsLeft < 1) return fail(NO_ACTIONS);
-  if (s.freeReorg) s.freeReorg = false; else s.actionsLeft--;
+  // Tirar cartas sin mover las demás no cuesta nada.
+  const onlyDrops = !s.found.length && hands.every(i => s.hands.some(c => c.id === i)) && backpack.every(i => s.backpack.some(c => c.id === i));
+  if (s.freeReorg) s.freeReorg = false;
+  else if (!onlyDrops) {
+    if (s.actionsLeft < 1) return fail(NO_ACTIONS);
+    s.actionsLeft--;
+  }
   const pick = i => all.find(c => c.id === i);
   discard(state, all.filter(c => !ids.includes(c.id)));
   s.hands = hands.map(pick);
@@ -121,7 +178,7 @@ export function reorganize(state, id, { hands = [], backpack = [] } = {}) {
 
 export function trade(state, id, otherId, { give = [], take = [] } = {}) {
   const s = getSurvivor(state, id), o = getSurvivor(state, otherId);
-  if (!o || o === s || o.zone !== s.zone) return fail('Tenéis que estar en la misma zona.');
+  if (!o || o === s || o.escaped || o.zone !== s.zone) return fail('Tenéis que estar en la misma zona.');
   const unique = list => Array.isArray(list) && new Set(list).size === list.length;
   if (!unique(give) || !unique(take)) return fail('Esas cartas no están disponibles.');
   const owns = (p, i) => [...p.hands, ...p.backpack].some(c => c.id === i);
@@ -137,6 +194,7 @@ export function trade(state, id, otherId, { give = [], take = [] } = {}) {
   const given = extract(s, give), taken = extract(o, take);
   taken.forEach(c => stow(s, c));
   given.forEach(c => stow(o, c));
+  s.freeReorg = o.freeReorg = true;
   return ok();
 }
 
@@ -147,6 +205,14 @@ export function gainXp(state, id, amount) {
   const crossed = level => before < THRESHOLDS[level] && s.xp >= THRESHOLDS[level];
   if (crossed('yellow')) { s.skills.push('action'); s.actionsLeft++; }
   for (const level of ['orange', 'red']) if (crossed(level)) state.skillQueue.push({ survivorId: id, level });
+  if (!state.options?.ultrared) return;
+  // Pasado el rojo el marcador vuelve a empezar: naranja y rojo dan otra habilidad.
+  for (let lap = 1; lap * THRESHOLDS.red < s.xp; lap++) {
+    for (const level of ['orange', 'red']) {
+      const mark = lap * THRESHOLDS.red + THRESHOLDS[level];
+      if (before < mark && s.xp >= mark) state.skillQueue.push({ survivorId: id, level });
+    }
+  }
 }
 
 export function takeObjective(state, id, rng) {
@@ -154,21 +220,66 @@ export function takeObjective(state, id, rng) {
   const zone = state.board.zones[s.zone];
   const car = !zone.objective && state.cars.find(c => c.zone === s.zone && c.crate);
   if (!zone.objective && !car) return fail('Aquí no hay objetivo.');
+  if (zone.objective && MISSIONS[state.mission].clear && zone.objective !== 'crate' && zombiesIn(state, s.zone).length) return fail('Primero hay que limpiar de zombis.');
   if (s.actionsLeft < 1) return fail(NO_ACTIONS);
   s.actionsLeft--;
   if (car || zone.objective === 'crate') {
-    const taken = [...state.survivors.flatMap(v => [...v.hands, ...v.backpack, ...v.found])].map(c => c.key);
-    const free = EPIC.filter(k => !taken.includes(k));
-    const pool = free.length ? free : EPIC;
-    stow(s, { id: `c${++state.nextId}`, key: pool[Math.floor(rng.next() * pool.length)] });
-    s.freeReorg = true;
-  } else state.collected++;
+    drawEpic(state, s);
+    state.crates++;
+  } else {
+    if (zone.objective !== 'objective') state.collected++;
+    gainXp(state, id, 5);
+  }
   if (car) car.crate = false;
   else {
     if (zone.color) { state.activeColors.push(zone.color); delete zone.color; }
     zone.objective = null;
   }
-  gainXp(state, id, 5);
+  return ok();
+}
+
+export function shove(state, id, targetZone) {
+  const s = getSurvivor(state, id);
+  if (!hasSkill(s, 'shove') || s.used.shove) return fail('No puedes empujar ahora.');
+  const n = neighbors(state.board, s.zone).find(x => x.id === targetZone);
+  if (!n || (n.edge.door && !n.edge.open)) return fail('No hay paso hasta esa zona.');
+  const here = zombiesIn(state, s.zone);
+  if (!here.length) return fail('No hay zombis en tu zona.');
+  here.forEach(z => { z.zone = targetZone; });
+  s.used.shove = true;
+  return ok();
+}
+
+export function changeSeat(state, id) {
+  const s = getSurvivor(state, id);
+  const car = carOf(state, id);
+  if (!car || car.riders[0] === id) return fail('Ya vas al volante o no vas en coche.');
+  if (s.actionsLeft < 1) return fail(NO_ACTIONS);
+  s.actionsLeft--;
+  car.riders.splice(car.riders.indexOf(id), 1);
+  car.riders.unshift(id);
+  return ok();
+}
+
+export function neutralize(state, id) {
+  const s = getSurvivor(state, id);
+  const zone = state.board.zones[s.zone];
+  if (!MISSIONS[state.mission].neutralize || !zone.spawn) return fail('Aquí no hay una entrada que cerrar.');
+  if (zombiesIn(state, s.zone).length) return fail('Primero hay que limpiar de zombis.');
+  if (s.actionsLeft < 1) return fail(NO_ACTIONS);
+  s.actionsLeft--;
+  delete zone.spawn;
+  return ok();
+}
+
+// Recargar cuesta 1 acción y vale para las dos armas de las manos.
+export function reload(state, id) {
+  const s = getSurvivor(state, id);
+  const empty = s.hands.filter(c => c.spent);
+  if (!empty.length) return fail('No hay nada que recargar.');
+  if (s.actionsLeft < 1) return fail(NO_ACTIONS);
+  s.actionsLeft--;
+  empty.forEach(c => delete c.spent);
   return ok();
 }
 
@@ -201,5 +312,25 @@ export function leaveCar(state, id) {
   if (s.actionsLeft < 1) return fail(NO_ACTIONS);
   s.actionsLeft--;
   car.riders.splice(car.riders.indexOf(id), 1);
+  return ok();
+}
+
+// Por qué no puede irse todavía por la salida, o null si puede.
+export function noEscape(state, s) {
+  const mission = MISSIONS[state.mission];
+  if (!mission.escape || !state.board.zones[s.zone].exit) return 'Aquí no hay salida.';
+  if (carOf(state, s.id)) return IN_CAR;
+  if (zombiesIn(state, s.zone).length) return 'No puedes escapar con zombis en la zona.';
+  const carried = state.survivors.flatMap(v => [...v.hands, ...v.backpack]).filter(c => c.key === mission.objective).length;
+  const got = mission.cards ? carried : mission.crates ? state.crates : state.collected;
+  return got < mission.count ? 'Antes hay que cumplir la misión.' : null;
+}
+
+// Con lo de la misión ya conseguido, cada uno puede irse por la salida al terminar su turno.
+export function escape(state, id) {
+  const s = getSurvivor(state, id);
+  const why = noEscape(state, s);
+  if (why) return fail(why);
+  Object.assign(s, { escaped: true, done: true, actionsLeft: 0 });
   return ok();
 }

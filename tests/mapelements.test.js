@@ -1,3 +1,5 @@
+import { distancesFrom } from '../js/engine/map.js';
+import { EPIC } from '../js/engine/content.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stateWith, zombie, card, fixedRng, players } from './helpers.js';
@@ -46,8 +48,8 @@ test('atropello hiere a peatones solo si hay zombis', () => {
   get(s, 'bruno').zone = '2,0'; get(s, 'nadia').zone = '1,0';
   zombie(s, 'walker', '2,0');
   act(s, { type: 'board' });
-  act(s, { type: 'drive', path: ['1,0', '2,0'] }, [6, 1, 6, 6]);
-  assert.equal(get(s, 'bruno').wounds, 1);
+  act(s, { type: 'drive', path: ['1,0', '2,0'] }, [6, 1, 6]);
+  assert.equal(get(s, 'bruno').wounds, 2);
   assert.equal(get(s, 'nadia').wounds, 0);
 });
 test('solo el conductor conduce y nunca hacia un edificio', () => {
@@ -66,7 +68,7 @@ test('registrar coche de policía saca un arma', () => {
 test('el deportivo lleva un arma especial', () => {
   const s = withCar('muscle');
   assert.ok(act(s, { type: 'objective' }).ok);
-  assert.ok([...get(s, 'vera').hands, ...get(s, 'vera').backpack].some(c => ['chainsaw', 'smg'].includes(c.key)));
+  assert.ok([...get(s, 'vera').hands, ...get(s, 'vera').backpack].some(c => EPIC.includes(c.key)));
   assert.equal(s.cars[0].crate, false);
 });
 test('objetivo de color activa su aparición y la puerta verde', () => {
@@ -93,7 +95,7 @@ test('rutas de conducción de hasta 2 zonas', () => {
 test('los mapas traen coches, colores y puerta verde alcanzables', () => {
   for (const difficulty of ['easy', 'medium', 'hard']) {
     for (let seed = 1; seed <= 100; seed++) {
-      const b = generateBoard(difficulty, 'salida', createRng({ seed }));
+      const b = generateBoard(difficulty, 'apagon', createRng({ seed }));
       const z = Object.values(b.zones);
       assert.ok(b.cars.some(c => c.type === 'police') && b.cars.some(c => c.type === 'muscle'));
       assert.ok(b.cars.every(c => b.zones[c.zone].kind === 'street' && !b.zones[c.zone].exit));
@@ -102,10 +104,16 @@ test('los mapas traen coches, colores y puerta verde alcanzables', () => {
         assert.equal(z.filter(x => x.spawn && x.color === color).length, 1);
       }
       const locked = b.edges.filter(e => e.lock === 'green');
-      assert.equal(locked.length, 1);
+      assert.ok(locked.length >= 1);
+      assert.equal(new Set(locked.map(e => b.zones[e.a].building || b.zones[e.b].building)).size, 1);
       const inside = b.zones[locked[0].a].building || b.zones[locked[0].b].building;
       assert.notEqual(z.find(x => x.objective && x.color === 'green').building, inside);
-      assert.ok(b.edges.some(e => e.opening), 'salas comunicadas');
+      // Dentro de cada edificio se llega a todas las salas sin salir a la calle.
+      for (const building of new Set(z.map(x => x.building).filter(Boolean))) {
+        const rooms = z.filter(x => x.building === building);
+        const only = { edges: b.edges.filter(e => b.zones[e.a].building === building && b.zones[e.b].building === building) };
+        assert.equal(distancesFrom(only, rooms[0].id).size, rooms.length, 'salas comunicadas');
+      }
       const s = createState({ difficulty, mission: 'salida', players: players(4), seed, board: b });
       assert.equal(s.cars.length, b.cars.length);
     }
