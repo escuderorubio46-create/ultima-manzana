@@ -66,7 +66,7 @@ function plan(state, ids) {
   }
   return [
     ...Object.entries(attacks).map(([zone, count]) => ({ kind: 'attack', zone, count })),
-    ...Object.values(moves).map(group => ({ kind: 'move', type: group[0].type, ids: group.map(z => z.id), options: nextSteps(state, group[0]) })),
+    ...Object.values(moves).map(group => ({ kind: 'move', type: group[0].type, ids: group.map(z => z.id), from: group[0].zone, options: nextSteps(state, group[0]) })),
   ];
 }
 
@@ -109,7 +109,7 @@ export function runZombiePhase(state) {
     const share = Math.floor(ids.length / options.length);
     options.forEach((to, i) => place(state, ids.slice(i * share, (i + 1) * share), to));
     const rest = ids.slice(share * options.length);
-    if (options.length === 1 || !share) addLog(state, 'Zombis', `Avanzan ${ids.length} ${ZOMBIES[type].name}(es).`);
+    if (options.length === 1 || !share) addLog(state, 'Zombis', `Avanzan ${ids.length} ${ZOMBIES[type].name}(es) de ${label(task.from)} a ${label(options[0])}.`);
     if (rest.length) state.pending = { kind: 'split', options: [...options], count: rest.length, ctx: { ids: rest } };
   }
 }

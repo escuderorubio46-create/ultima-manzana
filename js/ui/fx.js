@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { SURVIVORS, MISSIONS, SIDE, CAMPAIGN, WEAPONS, ITEMS, ZOMBIES, SPAWN_DECK, cardName, maxWounds } from '../engine/content.js';
 import { label } from '../engine/survivor.js';
 import { icon } from './art.js';
+import { playerStats } from './recap.js';
 
 const nameOf = id => SURVIVORS.find(d => d.id === id).name;
 
@@ -31,14 +32,17 @@ const SOUNDS = {
   horde: [[85, 0.6, 0, 'sawtooth'], [68, 0.7, 0.3, 'sawtooth']],
   mark: [[880, 0.08, 0, 'sine'], [1175, 0.1, 0.09, 'sine']],
 };
+export const volume = () => Number(localStorage.getItem('um-vol') ?? 50);
+export const setVolume = v => localStorage.setItem('um-vol', String(v));
+
 function play(name) {
-  if (muted() || !window.AudioContext) return;
+  if (muted() || !volume() || !window.AudioContext) return;
   audio ||= new AudioContext();
   for (const [freq, length, delay, type] of SOUNDS[name]) {
     const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + delay;
     Object.assign(osc, { type });
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.07, at);
+    gain.gain.setValueAtTime(0.14 * volume() / 100, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + length);
     osc.connect(gain).connect(audio.destination);
     osc.start(at);
@@ -129,7 +133,10 @@ export function endScreen(state, { onLobby, onClose, onNext, storage }) {
     h('h1', {}, won ? 'Victoria' : 'Derrota'),
     h('p', {}, won ? `Misión cumplida en ${state.round} rondas.` : `Ha caído ${state.survivors.filter(s => s.wounds >= maxWounds(s.id)).map(s => nameOf(s.id)).join(' y ') || 'un superviviente'} en la ronda ${state.round}.`),
     state.campaign ? h('p', {}, `Campaña, capítulo ${chapter + 1} de ${CAMPAIGN.length}${won && !more ? ': ¡completada!' : ''}`) : null,
-    h('ul', {}, state.survivors.map(s => h('li', {}, `${nameOf(s.id)}: ${s.xp} puntos, ${state.stats?.[s.id].kills ?? 0} bajas, ${s.wounds} heridas`))),
+    h('table', { class: 'marcador' },
+      h('tr', {}, ['Jugador', 'Bajas', 'Cajas', 'Búsquedas', 'Heridas'].map(t => h('th', {}, t))),
+      playerStats(state).map(r => h('tr', {}, h('td', {}, h('b', {}, r.name), h('small', {}, r.survivors.map(nameOf).join(', '))),
+        [r.kills, r.boxes, r.searches, r.wounds].map(v => h('td', {}, String(v)))))),
     titles(state.stats || {}).map(t => h('p', { class: 'title-award' }, t)),
     state.side ? h('p', {}, `Objetivo secundario ${state.side.done ? 'cumplido' : 'sin cumplir'}: ${SIDE[state.side.key]}`) : null,
     best ? h('p', {}, `Récord de ${MISSIONS[state.mission].name}: ${best.rounds} rondas`) : null,

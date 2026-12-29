@@ -8,6 +8,7 @@ import { renderTop, renderSide, renderCards, renderLog, preferred } from './pane
 import { legalTargets } from './targets.js';
 import { news, show, endScreen, ping, saveRecord } from './fx.js';
 import { keyAction } from './keys.js';
+import { applyTextSize } from './prefs.js';
 import { zombieIntent } from '../engine/zombies.js';
 import { canStray } from '../engine/survivor.js';
 
@@ -149,6 +150,7 @@ addEventListener('keydown', e => {
   if (button) { e.preventDefault(); button.click(); }
 });
 
+applyTextSize();
 renderEntry(root, {
   create: name => host(() => createHost({ peerFactory, storage, name, onState, onError, onMark })),
   resume: code => host(() => resumeHost({ peerFactory, storage, code, onState, onError, onMark })),

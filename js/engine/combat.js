@@ -12,6 +12,8 @@ export const CAR_ATTACK = { dice: 3, acc: 4, dmg: 2 };
 
 export function wound(state, survivor, amount = 1) {
   survivor.wounds += amount;
+  const tally = state.stats?.[survivor.id];
+  if (tally) tally.wounds = (tally.wounds || 0) + amount;
   if (survivor.wounds >= maxWounds(survivor.id)) state.result = 'lost';
 }
 

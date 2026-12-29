@@ -59,3 +59,9 @@ Hace falta `vendor/peerjs.min.js` (biblioteca PeerJS). Después se sube la carpe
 - Cada arma muestra dados, acierto, media y daño antes de atacar.
 - Atajos: M mover, A atacar, B buscar, P puerta, espacio terminar, Esc cancelar.
 - Quien llega con la partida empezada no juega hasta que el anfitrión le pasa un superviviente; con seis jugadores, mira.
+- Enlace de invitación desde la sala (`?sala=CÓDIGO`).
+- Consejos para la primera partida, con botón para quitarlos.
+- «Deshacer movimiento» (tecla Z), solo justo después de mover y si el turno no ha pasado.
+- Resumen del último turno zombi, y en el mapa quién juega y qué acaba de hacer.
+- En «Ayuda y ajustes»: tamaño de letra y volumen.
+- Marcador por jugador al terminar la partida.

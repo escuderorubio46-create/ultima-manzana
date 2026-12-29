@@ -1,5 +1,5 @@
 // Atajos de teclado: qué acción pide cada tecla.
-export const KEYS = { m: 'move', a: 'attack', b: 'search', p: 'door', ' ': 'pass', Escape: 'cancel' };
+export const KEYS = { m: 'move', a: 'attack', b: 'search', p: 'door', z: 'undo', ' ': 'pass', Escape: 'cancel' };
 export function keyAction(e) {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return null;
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return null;

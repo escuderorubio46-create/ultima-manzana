@@ -8,8 +8,11 @@ import { dangerLevel } from '../engine/spawn.js';
 import { deciderId } from '../engine/game.js';
 import { label, carOf } from '../engine/survivor.js';
 import { icon } from './art.js';
-import { muted, toggleMute } from './fx.js';
+import { muted, toggleMute, volume, setVolume } from './fx.js';
+import { textSize, setTextSize, seenTips, seeTip } from './prefs.js';
 import { odds, oddsText } from './odds.js';
+import { nextTip } from './tips.js';
+import { zombieRecap } from './recap.js';
 import { placements, toReorganize, meleeNeedsAim } from './plan.js';
 import { backSlots, hasSkill, companionsOf, exposed } from '../engine/survivor.js';
 
@@ -17,7 +20,7 @@ const def = id => SURVIVORS.find(d => d.id === id);
 const DANGER_NAME = { blue: 'AZUL', yellow: 'AMARILLO', orange: 'NARANJA', red: 'ROJO' };
 
 // Se recuerda qué desplegables están abiertos: cada cambio redibuja la interfaz.
-const open = { log: false, help: false };
+const open = { log: false, help: false, recap: false };
 const drawer = (key, cls, title, ...body) => h('details', { class: cls, open: open[key], ontoggle: e => { open[key] = e.target.open; } },
   h('summary', {}, title), h('div', { class: 'pop' }, ...body));
 const pips = (n, on, cls) => h('span', { class: cls }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' })));
@@ -52,7 +55,8 @@ export function renderTop(view, ui, { setUi }) {
     h('div', { class: 'utiles' },
       h('button', { class: 'intencion', 'aria-pressed': String(!!ui.intent), title: 'Ver hacia dónde irán los zombis. Clic derecho en una zona para señalarla a todos.', onclick: () => setUi({ intent: !ui.intent }) }, ui.intent ? 'Ocultar rutas' : 'Ver rutas'),
       h('button', { class: 'mute', title: muted() ? 'Activar sonido' : 'Silenciar', onclick: () => { toggleMute(); setUi({}); } }, muted() ? 'Sin sonido' : 'Sonido'),
-      drawer('help', 'ayuda', 'Ayuda',
+      drawer('help', 'ayuda', 'Ayuda y ajustes',
+        settings(setUi),
         h('div', { class: 'legend' }, [...Object.entries(ZOMBIES).map(([k, z]) => [k, z.name]), ['spawn', 'salen zombis'], ['noise', 'ruido'], ['start', 'inicio'], ['exit', 'salida'],
           ['objective', 'caja objetivo'], ['food', 'comida'], ['generator', 'generador'], ['part', 'pieza'], ['civilian', 'vecino'], ['nest', 'nido'], ['crate', 'caja']].map(([k, text]) => h('span', {}, icon(k, 24), text))),
         h('p', {}, 'Salas oscuras (ojos rojos): pueden salir zombis al abrirlas. Las cajas objetivo y las cajas de armas están en el mapa. La comida sale al Buscar. La caja azul despierta la aparición azul; la verde, la verde, y abre las puertas verdes. En el coche de policía se buscan armas.'))),
@@ -68,7 +72,24 @@ export function skillTrack(s) {
 const senda = s => h('ul', { class: 'senda' }, skillTrack(s).map(l => h('li', { class: l.level }, h('b', {}, String(l.points)),
   h('span', {}, l.skills.flatMap((k, i) => [i ? ' o ' : null, h(k.owned ? 'strong' : 'i', { title: SKILL_HELP[k.key] }, k.name)])))));
 
-const SHOWN = { move: 'M', attack: 'A', search: 'B', door: 'P', pass: 'espacio' };
+const SHOWN = { move: 'M', attack: 'A', search: 'B', door: 'P', pass: 'espacio', undo: 'Z' };
+
+function tipBox({ state, you }, setUi) {
+  const tip = nextTip(state, you, seenTips());
+  return tip && h('div', { class: 'consejo' }, h('span', {}, tip.text),
+    h('div', {}, h('button', { onclick: () => { seeTip(tip.key); setUi({}); } }, 'Entendido'),
+      h('button', { onclick: () => { seeTip('off'); setUi({}); } }, 'Sin consejos')));
+}
+
+const settings = setUi => h('div', { class: 'ajustes' },
+  h('label', {}, 'Letra ', h('select', { onchange: e => { setTextSize(e.target.value); setUi({}); } },
+    [['1', 'normal'], ['1.12', 'grande'], ['1.25', 'muy grande']].map(([v, t]) => h('option', { value: v, selected: textSize() === v }, t)))),
+  h('label', {}, 'Volumen ', h('input', { type: 'range', min: 0, max: 100, step: 10, value: volume(), onchange: e => setVolume(e.target.value) })));
+
+const recap = state => {
+  const list = zombieRecap(state.log);
+  return list.length ? drawer('recap', 'resumen', 'Último turno zombi', list.map(e => h('p', {}, e.text))) : null;
+};
 
 const stats = key => {
   const w = WEAPONS[key];
@@ -100,6 +121,9 @@ export function renderSide(view, ui, handlers) {
   const me = state.survivors.find(s => s.id === ui.selected);
   const myTurn = current.id === you && !state.pending && !state.result;
   return [
+    tipBox(view, handlers.setUi),
+    recap(state),
+    state.undo === you ? h('button', { class: 'deshacer', 'data-key': 'undo', title: 'Deshacer el último movimiento (tecla Z)', onclick: () => handlers.send({ type: 'undo' }) }, 'Deshacer movimiento') : null,
     state.pending ? decision(view, ui, handlers) : null,
     me ? h('div', { class: 'ficha', style: `--c:${COLORS[me.id]}` },
       h('div', { class: 'retrato' }, icon(me.id, 84),

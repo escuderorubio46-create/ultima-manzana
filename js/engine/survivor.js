@@ -282,6 +282,8 @@ export function takeObjective(state, id, rng) {
     if (zone.objective === 'civilian') rally(state, s);
     gainXp(state, id, 5);
   }
+  const tally = state.stats?.[id];
+  if (tally) tally.boxes = (tally.boxes || 0) + 1;
   if (car) car.crate = false;
   else {
     if (zone.color) { state.activeColors.push(zone.color); delete zone.color; }

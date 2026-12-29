@@ -1,5 +1,6 @@
 import { SURVIVORS, ZOMBIES, zombieName } from '../engine/content.js';
 import { label } from '../engine/survivor.js';
+import { lastMoveText } from './recap.js';
 import { drawing, floor, furniture, sprite } from './art.js';
 import { decorate, crossings, DECOR, spots } from './scenery.js';
 
@@ -132,6 +133,8 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       face.prepend(svgEl('title', {}, SURVIVORS.find(d => d.id === s.id).name));
       if (legal.has(z.id)) face.setAttribute('pointer-events', 'none');
       token.appendChild(face);
+      if (!on && !s.done && s.ownerId === state.players[state.turn]?.id && !state.result)
+        mover.appendChild(svgEl('circle', { cx, cy, r: 16, class: 'turno', 'pointer-events': 'none' }));
       mover.appendChild(svgEl('circle', { cx, cy, r: 12.5, class: on ? 'ring on' : 'ring', fill: 'none', stroke: on ? '#fff' : COLORS[s.id], 'stroke-width': on ? 3.5 : 2, 'pointer-events': 'none' }));
       // El acompañante, más pequeño, pegado a su líder.
       (state.companions || []).filter(c => c.leader === s.id).forEach((c, k) => {
@@ -207,6 +210,12 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       add('line', { x1: from.x + dx * 18, y1: from.y + dy * 18, x2: tip.x, y2: tip.y, class: 'intent', 'pointer-events': 'none' });
       add('path', { d: `M${tip.x + dx * 12} ${tip.y + dy * 12} L${tip.x - dy * 8} ${tip.y + dx * 8} L${tip.x + dy * 8} ${tip.y - dx * 8} Z`, class: 'intent-tip', 'pointer-events': 'none' });
     }
+  }
+  const act = state.lastAct;
+  if (act && board.zones[act.zone] && !state.result) {
+    const { x, y } = centre(act.zone);
+    add('rect', { x: x - SIZE / 2 + 3, y: y - SIZE / 2 + 3, width: SIZE - 6, height: SIZE - 6, rx: 8, class: 'hecho-ahora', stroke: COLORS[act.who], 'pointer-events': 'none' });
+    add('text', { x, y: y - SIZE / 2 + 17, class: 'mark-name', 'text-anchor': 'middle', 'pointer-events': 'none' }, lastMoveText(act));
   }
   for (const m of marks) {
     if (!board.zones[m.zone]) continue;

@@ -1,10 +1,11 @@
 import { h } from './dom.js';
 import { icon } from './art.js';
+import { inviteLink } from './recap.js';
 import { DIFFICULTY, MISSIONS, SURVIVORS, TEAM_SIZE, SKILLS, ABOMINATIONS } from '../engine/content.js';
 
 export function renderEntry(root, { create, join, resume }) {
   const name = h('input', { placeholder: 'Tu nombre', maxlength: 20, value: localStorage.getItem('um-name') || '' });
-  const code = h('input', { placeholder: 'Código de sala', maxlength: 5 });
+  const code = h('input', { placeholder: 'Código de sala', maxlength: 5, value: new URLSearchParams(location.search).get('sala') || '' });
   const saved = localStorage.getItem('um-last');
   const withName = fn => () => { if (!name.value.trim()) return name.focus(); localStorage.setItem('um-name', name.value.trim()); fn(name.value.trim()); };
   root.replaceChildren(h('div', { class: 'lobby' },
@@ -57,7 +58,12 @@ export function renderLobby(root, view, { start }) {
   root.replaceChildren(h('div', { class: host ? 'lobby wide' : 'lobby' },
     h('h2', {}, 'Sala'),
     h('div', { class: 'code' }, view.code),
-    h('p', { class: 'muted' }, 'Pasa este código a tus amigos.'),
+    h('p', { class: 'muted' }, 'Pasa este código a tus amigos o envíales el enlace.'),
+    h('button', { class: 'quiet invitar', onclick: async e => {
+      const link = inviteLink(location.href, view.code), button = e.currentTarget;
+      try { await navigator.clipboard.writeText(link); button.textContent = 'Enlace copiado'; }
+      catch { button.textContent = link; }
+    } }, 'Copiar enlace de invitación'),
     h('ul', {}, view.players.map(p => h('li', {}, p.name + (p.id === view.you ? ' (tú)' : '')))),
     host ? [difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, colossi, mode('dark', ' Zonas oscuras: a distancia solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios'), teamTitle, h('div', { class: 'team' }, picks), startButton]
       : h('p', {}, 'Esperando a que el anfitrión empiece…'),

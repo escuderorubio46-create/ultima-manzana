@@ -119,6 +119,11 @@ function run(state, playerId, action, rng) {
   const result = ACTIONS[action.type](state, action, rng);
   if (!result.ok) return result;
   state.activeSurvivor = s.id;
+  // Para señalar en el mapa qué se acaba de hacer.
+  // Del cliente solo se acepta una zona que exista en el tablero.
+  const aimed = action.path?.at?.(-1) ?? action.zone;
+  const zone = typeof aimed === 'string' && Object.hasOwn(state.board.zones, aimed) ? aimed : s.zone;
+  if (action.type !== 'pass') state.lastAct = { who: s.id, type: action.type, zone };
   if (action.type === 'pass') S.discard(state, s.found.splice(0));
   if (!['search', 'reorganize', 'objective', 'trade'].includes(action.type) && !s.found.length) s.freeReorg = false;
   addLog(state, player.name, `${nameOf(s.id)} ${TEXT[action.type](action, result)}.`);
@@ -254,6 +259,7 @@ function endRound(state) {
     }
   }
   state.noise = {};
+  state.lastAct = null;
   state.first = (state.first + 1) % state.players.length;
   state.turn = state.first;
   state.round++;

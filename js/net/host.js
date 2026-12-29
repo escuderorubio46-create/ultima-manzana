@@ -105,9 +105,38 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
 
   function act(playerId, action) {
     if (!room.state) return { ok: false, error: 'La partida no ha empezado.' };
+    if (action?.type === 'undo') return undo(playerId);
+    const before = structuredClone(room.state);
+    delete before.undo;
+    delete room.state.undo;
     const result = applyAction(room.state, playerId, action);
-    if (result.ok) publish();
+    if (!result.ok) {
+      if (room.undo) room.state.undo = room.undo.playerId;
+      return result;
+    }
+    // Solo un movimiento que no destapa nada ni pasa el turno.
+    const s = room.state;
+    const calm = action.type === 'move' && !s.result && !s.pending && s.phase === 'players' && s.activeSurvivor === action.survivorId;
+    room.undo = calm ? { playerId, state: before } : null;
+    if (calm) s.undo = playerId;
+    publish();
     return result;
+  }
+
+  function undo(playerId) {
+    if (!room.undo || room.undo.playerId !== playerId) return { ok: false, error: 'No hay movimiento que deshacer.' };
+    const { state } = room.undo;
+    const player = state.players.find(p => p.id === playerId);
+    state.log.push({ round: state.round, who: player.name, text: 'Deshace un movimiento.' });
+    room.state = state;
+    room.undo = null;
+    publish();
+    return { ok: true };
+  }
+
+  function forget() {
+    room.undo = null;
+    if (room.state) delete room.state.undo;
   }
 
   // Señalar no es jugar: vale en cualquier momento, como mucho una vez por segundo.
@@ -173,13 +202,14 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
   return {
     code: room.code,
     act: action => act('p1', action),
-    lobby() { room.state = null; publish(); },
+    lobby() { forget(); room.state = null; publish(); },
     mark: zone => mark('p1', zone),
     suggest: option => suggest('p1', option),
     nextChapter() {
       const s = room.state;
       const next = s?.campaign && s.result && nextChapter(s, Math.floor(Math.random() * 2 ** 31));
       if (!next) return { ok: false, error: 'No hay más capítulos.' };
+      forget();
       room.state = next;
       publish();
       return { ok: true };
@@ -188,6 +218,7 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       if (room.players.length < 4) return { ok: false, error: 'Hacen falta al menos 4 jugadores.' };
       if (campaign) mission = CAMPAIGN[0];
       const board = generateBoard(difficulty, mission, createRng({ seed }));
+      room.undo = null;
       room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board, team, options, campaign: campaign ? { chapter: 0 } : null });
       publish();
       return { ok: true };
@@ -196,6 +227,7 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       if (!room.state) return { ok: false, error: 'No se puede reasignar.' };
       const newcomer = room.players.find(p => p.id === playerId);
       if (newcomer && !room.state.players.some(p => p.id === playerId)) room.state.players.push({ ...newcomer });
+      forget();
       const result = reassign(room.state, survivorId, playerId);
       if (result.ok) publish();
       return result;
