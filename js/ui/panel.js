@@ -3,13 +3,14 @@ import { createRng } from '../engine/rng.js';
 import { legalTargets } from './targets.js';
 import { COLORS } from './board.js';
 import { h } from './dom.js';
-import { SURVIVORS, SKILLS, MISSIONS, WEAPONS, ITEMS, ZOMBIES, DANGER, THRESHOLDS, SIDE, cardName, maxWounds } from '../engine/content.js';
+import { SURVIVORS, SKILLS, SKILL_HELP, MISSIONS, WEAPONS, ITEMS, ZOMBIES, DANGER, THRESHOLDS, SIDE, cardName, maxWounds } from '../engine/content.js';
 import { dangerLevel } from '../engine/spawn.js';
 import { deciderId } from '../engine/game.js';
 import { label, carOf } from '../engine/survivor.js';
 import { icon } from './art.js';
 import { muted, toggleMute } from './fx.js';
 import { placements, toReorganize, meleeNeedsAim } from './plan.js';
+import { backSlots, hasSkill, companionsOf } from '../engine/survivor.js';
 
 const def = id => SURVIVORS.find(d => d.id === id);
 const DANGER_NAME = { blue: 'AZUL', yellow: 'AMARILLO', orange: 'NARANJA', red: 'ROJO' };
@@ -64,7 +65,7 @@ export function skillTrack(s) {
     .map(([level, keys]) => ({ level, points: THRESHOLDS[level], skills: keys.map(k => ({ key: k, name: SKILLS[k], owned: owned(k) })) }));
 }
 const senda = s => h('ul', { class: 'senda' }, skillTrack(s).map(l => h('li', { class: l.level }, h('b', {}, String(l.points)),
-  h('span', {}, l.skills.flatMap((k, i) => [i ? ' o ' : null, h(k.owned ? 'strong' : 'i', {}, k.name)])))));
+  h('span', {}, l.skills.flatMap((k, i) => [i ? ' o ' : null, h(k.owned ? 'strong' : 'i', { title: SKILL_HELP[k.key] }, k.name)])))));
 
 const stats = key => {
   const w = WEAPONS[key];
@@ -86,7 +87,7 @@ const carta = (c, size, footer) => h('div', { class: `carta ${size}${c ? '' : ' 
   c ? [h('b', {}, cardName(c.key)), c.spent ? h('em', {}, 'Descargada') : null, h('div', { class: 'arte' }, icon(c.key, 40)), size === 'mano' ? stats(c.key) : null, footer] : h('span', {}, size === 'mano' ? 'Mano libre' : 'Libre'));
 const equipo = (me, footer = () => null) => [
   h('div', { class: 'manos' }, [0, 1].map(i => carta(me.hands[i], 'mano', me.hands[i] && footer(me.hands[i])))),
-  h('div', { class: 'mochila' }, [0, 1, 2].map(i => carta(me.backpack[i], 'bolsa', me.backpack[i] && footer(me.backpack[i])))),
+  h('div', { class: 'mochila' }, Array.from({ length: backSlots(me) }, (_, i) => carta(me.backpack[i], 'bolsa', me.backpack[i] && footer(me.backpack[i])))),
 ];
 
 // La columna derecha es la ficha del superviviente elegido; se ve también fuera de turno.
@@ -103,6 +104,8 @@ export function renderSide(view, ui, handlers) {
           h('div', {}, hearts(me)),
           )),
       senda(me),
+      companionsOf(state, me.id).map(c => h('div', { class: 'acompanante' }, icon(c.id, 36),
+        h('span', {}, `${def(c.id).name} te acompaña: ${SKILLS[def(c.id).skill]}`))),
       myTurn && !me.done ? actions(view, me, ui, handlers)
         : [h('div', { class: 'espera' }, me.escaped ? `${def(me.id).name} está a salvo` : me.done ? `${def(me.id).name} ya ha actuado` : state.result ? 'Partida terminada' : state.pending ? 'Esperando una decisión' : `Juega ${current.name}`), ...equipo(me)])
       : h('div', { class: 'ficha espera' }, 'No llevas supervivientes'),
@@ -121,7 +124,8 @@ function decision({ state, you }, { send }) {
   const text = o => p.kind === 'reroll' ? (o === 'keep' ? 'Quedarme la tirada' : 'Repetir todos los dados') : p.kind === 'wounds' || p.kind === 'friendly' ? def(o).name : p.kind === 'split' ? label(o) : SKILLS[o];
   return h('div', { class: 'box' },
     h('h3', {}, title),
-    who === you ? h('div', { class: 'row' }, p.options.map(o => h('button', { onclick: () => send({ type: 'resolve', choice: o }) }, text(o))))
+    who === you ? h('div', { class: 'row' }, p.options.map(o => h('button', { title: p.kind === 'skill' ? SKILL_HELP[o] : null, onclick: () => send({ type: 'resolve', choice: o }) }, text(o),
+      p.kind === 'skill' ? h('small', {}, SKILL_HELP[o]) : null)))
       : h('div', { class: 'muted' }, `Decide ${name}.`));
 }
 
@@ -137,13 +141,13 @@ function actions({ state }, me, ui, { send, setUi }) {
   const button = (art, text, tip, why, onclick, cls = 'jug') => h('button', { class: cls, title: why || tip, disabled: Boolean(why), onclick },
     icon(art, 30), h('span', {}, text), why ? h('small', {}, why) : null);
   const simple = (art, text, type, tip, extra = {}) => button(art, text, tip, refusal(type, extra), () => send({ type, survivorId: me.id, ...extra }));
-  const NOWHERE = { shove: 'Nada que empujar', use: 'Sin zona a tiro', move: 'Sin paso libre', door: 'Sin puerta que abrir', ranged: 'Sin zona a tiro', molotov: 'Sin zona a tiro', drive: 'Sin calle libre' };
+  const NOWHERE = { taunt: 'Nadie a quien provocar', lifesaver: 'Nadie en apuros', shove: 'Nada que empujar', use: 'Sin zona a tiro', move: 'Sin paso libre', door: 'Sin puerta que abrir', ranged: 'Sin zona a tiro', molotov: 'Sin zona a tiro', drive: 'Sin calle libre' };
   // La causa real por la que no hay dónde apuntar.
   const blocked = (mode, slot) => {
     if (!['ranged', 'molotov'].includes(mode)) return NOWHERE[mode];
     if (mode === 'ranged' && me.hands[slot]?.spent) return 'Descargada: recarga';
     if (state.zombies.some(z => z.zone === me.zone && z.variant === 'toxic')) return 'El coloso tóxico no deja';
-    if (!me.actionsLeft && !['freeRanged', 'freeCombat'].some(k => me.skills.includes(k) && !me.used[k])) return 'Sin acciones';
+    if (!me.actionsLeft && !['freeRanged', 'freeCombat'].some(k => hasSkill(me, k) && !me.used[k])) return 'Sin acciones';
     return NOWHERE[mode];
   };
   const aim = (art, text, mode, tip, slot) => button(art, text, tip,
@@ -157,7 +161,7 @@ function actions({ state }, me, ui, { send, setUi }) {
       w.max > 0 ? aim(c.key, `Disparar: ${w.name}`, 'ranged', `${w.dice} dado(s), aciertas con ${w.acc}+, alcance ${w.min}-${w.max}`, slot) : null,
     ];
   });
-  const prefer = me.skills.includes('sniper') || me.hands.some(c => WEAPONS[c.key]?.sniper) || meleeNeedsAim(state, me)
+  const prefer = hasSkill(me, 'sniper') || me.hands.some(c => WEAPONS[c.key]?.sniper) || meleeNeedsAim(state, me)
     ? h('label', {}, 'Apuntar primero a ', h('select', { onchange: e => setUi({ prefer: e.target.value }) },
       h('option', { value: '' }, 'automático'),
       Object.entries(ZOMBIES).map(([k, z]) => h('option', { value: k, selected: ui.prefer === k }, z.name))))
@@ -177,7 +181,9 @@ function actions({ state }, me, ui, { send, setUi }) {
       me.hands.map((c, slot) => c.key === 'food' ? simple(c.key, 'Comer', 'use', state.mission === 'salida' ? '+2 puntos, 1 acción; deja de contar para la misión' : '+2 puntos, 1 acción', { slot })
         : null),
       MISSIONS[state.mission].neutralize && zone.spawn ? simple('spawn', 'Cerrar entrada', 'neutralize', 'Sin zombis en la zona, 1 acción') : null,
-      me.skills.includes('shove') ? aim('hit', 'Empujar', 'shove', 'Gratis, una vez por turno: saca a los zombis de tu zona') : null,
+      hasSkill(me, 'shove') ? aim('hit', 'Empujar', 'shove', 'Gratis, una vez por turno: saca a los zombis de tu zona') : null,
+      hasSkill(me, 'taunt') ? aim('noise', 'Provocar', 'taunt', 'Gratis, una vez por turno: los zombis de una zona a 1 o 2 vienen hacia ti') : null,
+      hasSkill(me, 'lifesaver') ? aim('heart', 'Salvavidas', 'lifesaver', 'Gratis, una vez por turno: saca a los compañeros de una zona vecina con zombis') : null,
       carOf(state, me.id) && carOf(state, me.id).riders[0] !== me.id ? simple('board', 'Ponerse al volante', 'seat', '1 acción') : null,
       me.hands.some(c => c.spent) ? simple('take', 'Recargar', 'reload', 'Recarga las dos manos, 1 acción') : null,
       me.hands.some(c => c.key === 'molotov') ? aim('molotov', 'Lanzar cóctel', 'molotov', 'Arrasa una zona entera') : null,
@@ -196,6 +202,7 @@ export const preferred = (state, zone, type) => state.zombies.filter(z => z.zone
 
 function inventory(state, me, ui, send, setUi) {
   const mine = [...me.hands, ...me.backpack, ...me.found];
+  const friends = list => list.map(c => ({ id: `c:${c.id}`, key: c.id, name: `${def(c.id).name} (acompañante)` }));
   const choices = ui.choices[me.id] ||= {};
   const plan = placements(me, choices);
   const next = toReorganize(me, choices);
@@ -204,10 +211,11 @@ function inventory(state, me, ui, send, setUi) {
     [['hands', 'Mano'], ['backpack', 'Mochila'], ['drop', 'Tirar']].map(([v, text]) => h('option', { value: v, selected: plan[c.id] === v }, text)));
   const partners = state.survivors.filter(x => x !== me && !x.escaped && x.zone === me.zone);
   const partner = partners.find(x => x.id === ui.partner) || partners[0];
-  const theirs = partner ? [...partner.hands, ...partner.backpack] : [];
+  const theirs = partner ? [...partner.hands, ...partner.backpack, ...friends(companionsOf(state, partner.id))] : [];
+  const ours = [...me.hands, ...me.backpack, ...friends(companionsOf(state, me.id))];
   const tick = (list, c) => h('label', { class: 'row card' }, h('input', { type: 'checkbox', checked: ui[list].includes(c.id),
-    onchange: e => setUi({ [list]: e.target.checked ? [...ui[list], c.id] : ui[list].filter(x => x !== c.id) }) }), icon(c.key, 22), cardName(c.key));
-  const give = ui.give.filter(id => [...me.hands, ...me.backpack].some(c => c.id === id));
+    onchange: e => setUi({ [list]: e.target.checked ? [...ui[list], c.id] : ui[list].filter(x => x !== c.id) }) }), icon(c.key, 22), c.name || cardName(c.key));
+  const give = ui.give.filter(id => ours.some(c => c.id === id));
   const take = ui.take.filter(id => theirs.some(c => c.id === id));
   return h('div', {},
     me.found.length ? h('div', { class: 'halladas' }, me.found.map(c => carta(c, 'mano', place(c)))) : null,
@@ -218,7 +226,7 @@ function inventory(state, me, ui, send, setUi) {
     partner ? h('details', { open: ui.trading, ontoggle: e => { ui.trading = e.target.open; } }, h('summary', {}, icon('trade', 26), 'Intercambiar (1 acción)'),
       h('select', { onchange: e => setUi({ partner: e.target.value, give: [], take: [] }) },
         partners.map(x => h('option', { value: x.id, selected: x.id === partner.id }, def(x.id).name))),
-      h('div', { class: 'muted' }, 'Doy'), [...me.hands, ...me.backpack].map(c => tick('give', c)),
+      h('div', { class: 'muted' }, 'Doy'), ours.map(c => tick('give', c)),
       h('div', { class: 'muted' }, 'Recibo'), theirs.map(c => tick('take', c)),
       h('button', { disabled: !give.length && !take.length, onclick: () => { ui.give = []; ui.take = []; send({ type: 'trade', survivorId: me.id, otherId: partner.id, give, take }); } }, 'Intercambiar'),
     ) : null,
@@ -237,6 +245,7 @@ export function renderCards(view, ui, { setUi, reassign }) {
       onclick: s.ownerId === you ? () => setUi({ selected: s.id, mode: null }) : null },
       icon(s.id, 52),
       h('div', {}, h('b', {}, d.name), h('small', {}, away ? `${owner.name} (caído)` : owner.name), hearts(s),
+        companionsOf(state, s.id).length ? h('small', {}, `Con ${companionsOf(state, s.id).map(c => def(c.id).name).join(' y ')}`) : null,
         h('div', { class: 'gear' }, [...s.hands, ...s.backpack].map((c, i) => h('span', { class: i < s.hands.length ? 'slot hand' : 'slot', title: cardName(c.key) }, icon(c.key, 18))))),
       s.done ? h('span', { class: 'sello' }, s.escaped ? 'A salvo' : 'Hecho') : null,
       you === 'p1' ? h('select', { title: 'Pasar a otro jugador', onclick: e => e.stopPropagation(), onchange: e => e.target.value && reassign(s.id, e.target.value) },

@@ -51,3 +51,5 @@ Hace falta `vendor/peerjs.min.js` (biblioteca PeerJS). Después se sube la carpe
 - Niños (Gael y Luna): 2 heridas; se escabullen una vez por turno.
 - Misiones Limpieza (cerrar todas las entradas de zombis), Arsenal (4 cajas de armas y salir) y Leyenda (llegar al nivel rojo).
 - En la sala: cartas de zombis suaves, duras o todas; zonas oscuras; Ultrarrojo; festival de colosos.
+- En Rescate los vecinos se convierten en acompañantes: siguen a su líder, le dan su habilidad azul, hacen ruido, ocupan sitio en el coche y se pasan con un intercambio.
+- 46 habilidades; al pasar el ratón por una se explica qué hace.

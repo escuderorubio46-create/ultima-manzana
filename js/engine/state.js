@@ -12,7 +12,7 @@ export function createState({ difficulty, mission, players, seed, board, team = 
     survivors: [], zombies: [], noise: {},
     round: 1, first: 0, turn: 0, activeSurvivor: null,
     pending: null, skillQueue: [], zphase: { queue: [], passes: [] }, spawnQueue: [], phase: 'players',
-    openedRooms: [], collected: 0, crates: 0, kills: 0, activeColors: [],
+    openedRooms: [], collected: 0, crates: 0, companions: [], kills: 0, activeColors: [],
     cars: (board.cars || []).map((c, i) => ({ id: `car${i}`, type: c.type, zone: c.zone, riders: [], crate: c.type === 'muscle' })), log: [], result: null,
   };
   const rng = createRng(state.decks);

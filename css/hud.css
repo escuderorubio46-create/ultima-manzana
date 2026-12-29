@@ -168,3 +168,6 @@
 .senda .blue { background:#8fb8cc; } .senda .yellow { background:var(--vineta); } .senda .orange { background:var(--geranio); } .senda .red { background:#c8463c; color:#fff; }
 
 .carta.gastada { opacity:.55; } .carta.gastada em { background:var(--sangre); color:#fff; font-style:normal; font-size:11px; padding:0 4px; }
+
+.acompanante { display:flex; gap:8px; align-items:center; font-size:13px; }
+.box button small { display:block; font-weight:400; font-size:11px; }

@@ -1,10 +1,24 @@
-import { neighbors } from './map.js';
+import { neighbors, distancesFrom } from './map.js';
 import { WEAPONS, EPIC, THRESHOLDS, MISSIONS, ZOMBIES, SURVIVORS } from './content.js';
 import { getSurvivor } from './state.js';
 
 export const ok = extra => ({ ok: true, ...extra });
 export const fail = error => ({ ok: false, error });
-export const hasSkill = (s, key) => s.skills.includes(key);
+// Las habilidades propias y las que presta un acompañante.
+export const hasSkill = (s, key) => Boolean(s.skills?.includes(key) || s.extra?.includes(key));
+export const backSlots = s => (hasSkill(s, 'hoard') ? 5 : 3);
+export const companionsOf = (state, id) => (state.companions || []).filter(c => c.leader === id);
+function lead(state) {
+  for (const s of state.survivors) s.extra = companionsOf(state, s.id).map(c => SURVIVORS.find(d => d.id === c.id).skill);
+}
+// El vecino rescatado es un personaje que no juega: se elige entre los que no están en el equipo.
+function rally(state, s) {
+  const taken = [...state.survivors, ...state.companions].map(v => v.id);
+  const free = SURVIVORS.filter(d => !taken.includes(d.id));
+  if (!free.length) return;
+  state.companions.push({ id: free[(state.round + state.companions.length) % free.length].id, leader: s.id });
+  lead(state);
+}
 export const zombiesIn = (state, zone) => state.zombies.filter(z => z.zone === zone);
 export const addNoise = (state, zone) => { state.noise[zone] = (state.noise[zone] || 0) + 1; };
 // Los objetos que no son armas funcionan desde cualquier hueco.
@@ -26,7 +40,8 @@ export function move(state, id, path) {
   if (how === false) return fail('No puedes correr tanto.');
   // Los niños se escabullen en un movimiento de una zona, una vez por turno.
   const sneak = !far && !hasSkill(s, 'slip') && SURVIVORS.find(d => d.id === id).kid && !s.used.sneak && zombiesIn(state, s.zone).length > 0;
-  const slip = hasSkill(s, 'slip') || sneak;
+  const escapeStep = !far && s.freeStep;
+  const slip = hasSkill(s, 'slip') || sneak || escapeStep;
   let at = s.zone;
   for (let i = 0; i < path.length; i++) {
     const n = neighbors(state.board, at).find(x => x.id === path[i]);
@@ -34,11 +49,12 @@ export function move(state, id, path) {
     at = path[i];
     if (!slip && how !== 'jump' && i < path.length - 1 && zombiesIn(state, at).length) return fail('Los zombis cortan la carrera.');
   }
-  const free = !far && hasSkill(s, 'freeMove') && !s.used.freeMove;
+  const free = escapeStep || (!far && hasSkill(s, 'freeMove') && !s.used.freeMove);
   const cost = (free || how === 'charge' ? 0 : 1) + (slip ? 0 : zombiesIn(state, s.zone).length);
   if (s.actionsLeft < cost) return fail(NO_ACTIONS);
   s.actionsLeft -= cost;
-  if (free) s.used.freeMove = true;
+  if (free && !escapeStep) s.used.freeMove = true;
+  s.freeStep = false;
   if (far && how !== 'stride') s.used[how] = true;
   if (sneak) s.used.sneak = true;
   s.zone = at;
@@ -52,11 +68,13 @@ export function openDoor(state, id, targetZoneId) {
   if (!n || !n.edge.door || n.edge.open) return fail('No hay una puerta cerrada ahí.');
   if (n.edge.lock && !state.activeColors.includes(n.edge.lock)) return fail('Esa puerta verde se abre al conseguir el objetivo verde.');
   const openers = s.hands.filter(c => WEAPONS[c.key]?.opens);
-  if (!openers.length) return fail('Necesitas en las manos algo que abra puertas.');
-  if (s.actionsLeft < 1) return fail(NO_ACTIONS);
-  s.actionsLeft--;
+  const breakIn = hasSkill(s, 'breakIn');
+  if (!openers.length && !breakIn) return fail('Necesitas en las manos algo que abra puertas.');
+  const free = breakIn && !s.used.breakIn;
+  if (!free && s.actionsLeft < 1) return fail(NO_ACTIONS);
+  if (free) s.used.breakIn = true; else s.actionsLeft--;
   n.edge.open = true;
-  if (openers.every(c => WEAPONS[c.key].noisyDoor)) addNoise(state, s.zone);
+  if (!breakIn && openers.every(c => WEAPONS[c.key].noisyDoor)) addNoise(state, s.zone);
   const inside = [state.board.zones[targetZoneId], state.board.zones[s.zone]].find(z => z.room);
   const room = inside.building || inside.room;
   if (state.openedRooms.includes(room)) return ok();
@@ -74,6 +92,16 @@ function scream(state, zone) {
   const walkers = state.zombies.filter(z => z.type === 'walker');
   if (walkers.length < ZOMBIES.walker.reserve) state.zombies.push({ id: `z${++state.nextId}`, type: 'walker', zone });
   else state.zphase.passes.push(walkers.map(z => z.id));
+}
+
+// Taparse la nariz: carta del mazo de equipo, sin contar como búsqueda.
+export function sniff(state, s, rng) {
+  const card = drawCard(state.decks.equipment, state.decks.equipmentDiscard, rng);
+  if (!card) return;
+  announce(state, { kind: 'find', key: card.key, who: s.id });
+  if (card.key === 'aaahh') { state.decks.equipmentDiscard.push(card); scream(state, s.zone); return; }
+  if (s.hands.length < 2 || s.backpack.length < backSlots(s)) stow(s, card);
+  else discard(state, [card]);
 }
 
 // Carta de arriba de las cajas de armas; si sale un ¡Aaahh!, grita y no da nada.
@@ -99,7 +127,7 @@ export function drawCard(deck, discard, rng) {
 
 function stow(s, card) {
   if (s.hands.length < 2) s.hands.push(card);
-  else if (s.backpack.length < 3) s.backpack.push(card);
+  else if (s.backpack.length < backSlots(s)) s.backpack.push(card);
   else s.found.push(card);
 }
 
@@ -107,7 +135,7 @@ export function search(state, id, rng) {
   const s = getSurvivor(state, id);
   const zone = state.board.zones[s.zone];
   const police = zone.kind !== 'building' && carHere(state, s, 'police');
-  if (zone.kind !== 'building' && !police) return fail('Solo se busca en edificios o en un coche de policía.');
+  if (zone.kind !== 'building' && !police && !hasSkill(s, 'scavenger')) return fail('Solo se busca en edificios o en un coche de policía.');
   if (zombiesIn(state, s.zone).length) return fail('No puedes buscar con zombis delante.');
   if (s.searched && !hasSkill(s, 'searchAgain')) return fail('Ya has buscado este turno.');
   const free = hasSkill(s, 'freeSearch') && !s.used.freeSearch;
@@ -157,7 +185,7 @@ export function reward(state) {
 
 export function reorganize(state, id, { hands = [], backpack = [] } = {}) {
   const s = getSurvivor(state, id);
-  if (hands.length > 2 || backpack.length > 3) return fail('Caben 2 cartas en las manos y 3 en la mochila.');
+  if (hands.length > 2 || backpack.length > backSlots(s)) return fail(`Caben 2 cartas en las manos y ${backSlots(s)} en la mochila.`);
   const all = [...s.hands, ...s.backpack, ...s.found];
   const ids = [...hands, ...backpack];
   if (new Set(ids).size !== ids.length || ids.some(i => !all.some(c => c.id === i))) return fail('Esas cartas no son tuyas.');
@@ -181,19 +209,26 @@ export function trade(state, id, otherId, { give = [], take = [] } = {}) {
   if (!o || o === s || o.escaped || o.zone !== s.zone) return fail('Tenéis que estar en la misma zona.');
   const unique = list => Array.isArray(list) && new Set(list).size === list.length;
   if (!unique(give) || !unique(take)) return fail('Esas cartas no están disponibles.');
-  const owns = (p, i) => [...p.hands, ...p.backpack].some(c => c.id === i);
+  // La ficha de un acompañante se intercambia como una carta más, sin ocupar hueco.
+  const owns = (p, i) => (i.startsWith('c:') ? companionsOf(state, p.id).some(c => `c:${c.id}` === i) : [...p.hands, ...p.backpack].some(c => c.id === i));
   if (!give.every(i => owns(s, i)) || !take.every(i => owns(o, i))) return fail('Esas cartas no están disponibles.');
+  const cards = list => list.filter(i => !i.startsWith('c:'));
   const count = p => p.hands.length + p.backpack.length;
-  if (count(s) - give.length + take.length > 5 || count(o) - take.length + give.length > 5) return fail('No cabe.');
+  const room = p => 2 + backSlots(p);
+  if (count(s) - cards(give).length + cards(take).length > room(s) || count(o) - cards(take).length + cards(give).length > room(o)) return fail('No cabe.');
   if (s.actionsLeft < 1) return fail(NO_ACTIONS);
   s.actionsLeft--;
-  const extract = (p, ids) => ids.map(i => {
+  const extract = (p, ids) => cards(ids).map(i => {
     const list = p.hands.some(c => c.id === i) ? p.hands : p.backpack;
     return list.splice(list.findIndex(c => c.id === i), 1)[0];
   });
   const given = extract(s, give), taken = extract(o, take);
   taken.forEach(c => stow(s, c));
   given.forEach(c => stow(o, c));
+  for (const [list, to] of [[give, o], [take, s]]) {
+    for (const c of state.companions || []) if (list.includes(`c:${c.id}`)) c.leader = to.id;
+  }
+  lead(state);
   s.freeReorg = o.freeReorg = true;
   return ok();
 }
@@ -228,6 +263,7 @@ export function takeObjective(state, id, rng) {
     state.crates++;
   } else {
     if (zone.objective !== 'objective') state.collected++;
+    if (zone.objective === 'civilian') rally(state, s);
     gainXp(state, id, 5);
   }
   if (car) car.crate = false;
@@ -247,6 +283,32 @@ export function shove(state, id, targetZone) {
   if (!here.length) return fail('No hay zombis en tu zona.');
   here.forEach(z => { z.zone = targetZone; });
   s.used.shove = true;
+  return ok();
+}
+
+export function taunt(state, id, targetZone) {
+  const s = getSurvivor(state, id);
+  if (!hasSkill(s, 'taunt') || s.used.taunt) return fail('No puedes provocar ahora.');
+  const dist = distancesFrom(state.board, s.zone);
+  const far = dist.get(targetZone);
+  const there = zombiesIn(state, targetZone);
+  if (!there.length || !far || far > 2) return fail('No hay zombis a los que provocar ahí.');
+  const next = neighbors(state.board, targetZone).find(n => (!n.edge.door || n.edge.open) && dist.get(n.id) === far - 1);
+  if (!next) return fail('No hay paso hasta esa zona.');
+  there.forEach(z => { z.zone = next.id; });
+  s.used.taunt = true;
+  return ok();
+}
+
+export function lifesaver(state, id, targetZone) {
+  const s = getSurvivor(state, id);
+  if (!hasSkill(s, 'lifesaver') || s.used.lifesaver) return fail('No puedes rescatar ahora.');
+  const n = neighbors(state.board, s.zone).find(x => x.id === targetZone);
+  if (!n || (n.edge.door && !n.edge.open)) return fail('No hay paso hasta esa zona.');
+  const trapped = state.survivors.filter(v => v.zone === targetZone && !v.escaped && !carOf(state, v.id));
+  if (!trapped.length || !zombiesIn(state, targetZone).length) return fail('Ahí no hay nadie en apuros.');
+  trapped.forEach(v => { v.zone = s.zone; });
+  s.used.lifesaver = true;
   return ok();
 }
 
@@ -296,7 +358,8 @@ export const addLog = (state, who, text) => state.log.push({ round: state.round,
 
 export function boardCar(state, id) {
   const s = getSurvivor(state, id);
-  const car = state.cars.find(c => c.zone === s.zone && c.riders.length < 4);
+  const seats = id => 1 + companionsOf(state, id).length;
+  const car = state.cars.find(c => c.zone === s.zone && c.riders.reduce((n, r) => n + seats(r), 0) + seats(id) <= 4);
   if (carOf(state, id) || !car) return fail('No hay un coche con sitio aquí.');
   if (zombiesIn(state, s.zone).length) return fail('No puedes subir con zombis en la zona.');
   if (s.actionsLeft < 1) return fail(NO_ACTIONS);

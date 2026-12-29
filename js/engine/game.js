@@ -1,5 +1,6 @@
 import { SURVIVORS, SKILLS, MISSIONS, DANGER, cardName, ZOMBIES, SIDE, WEAPONS, maxWounds } from './content.js';
 import { createRng } from './rng.js';
+import { neighbors } from './map.js';
 import { getSurvivor } from './state.js';
 import * as S from './survivor.js';
 import { use } from './items.js';
@@ -19,11 +20,13 @@ const ACTIONS = {
   trade: (st, a) => S.trade(st, a.survivorId, a.otherId, { give: a.give, take: a.take }),
   melee: (st, a, rng) => melee(st, a.survivorId, a.slot, a.targetIds, rng),
   ranged: (st, a, rng) => ranged(st, a.survivorId, a.slot, a.zone, rng, { targetIds: a.targetIds }),
-  molotov: (st, a) => throwMolotov(st, a.survivorId, a.zone),
+  molotov: (st, a, rng) => throwMolotov(st, a.survivorId, a.zone, rng),
   objective: (st, a, rng) => S.takeObjective(st, a.survivorId, rng),
   noise: (st, a) => S.makeNoise(st, a.survivorId),
   reload: (st, a) => S.reload(st, a.survivorId),
   neutralize: (st, a) => S.neutralize(st, a.survivorId),
+  taunt: (st, a) => S.taunt(st, a.survivorId, a.zone),
+  lifesaver: (st, a) => S.lifesaver(st, a.survivorId, a.zone),
   shove: (st, a) => S.shove(st, a.survivorId, a.zone),
   seat: (st, a) => S.changeSeat(st, a.survivorId),
   escape: (st, a) => S.escape(st, a.survivorId),
@@ -51,6 +54,8 @@ const TEXT = {
   noise: () => 'hace ruido',
   reload: () => 'recarga',
   neutralize: () => 'cierra una entrada de zombis',
+  taunt: a => `provoca a los zombis de ${label(a.zone)}`,
+  lifesaver: a => `rescata a los de ${label(a.zone)}`,
   shove: a => `empuja a los zombis hacia ${label(a.zone)}`,
   seat: () => 'se pone al volante',
   escape: () => 'escapa por la salida',
@@ -105,6 +110,8 @@ function run(state, playerId, action, rng) {
   if (!Object.hasOwn(ACTIONS, action.type)) return fail('Acción desconocida.');
   if (s.found.length && !['reorganize', 'pass'].includes(action.type)) return fail('Decide antes qué cartas guardas.');
   const held = s.hands[action.slot]?.key;
+  // El paso de Golpe y fuga solo vale justo después del golpe.
+  if (action.type !== 'move') s.freeStep = false;
   const result = ACTIONS[action.type](state, action, rng);
   if (!result.ok) return result;
   state.activeSurvivor = s.id;
@@ -169,7 +176,7 @@ export function checkResult(state) {
 }
 
 function exhausted(state, s) {
-  const canSearch = state.board.zones[s.zone].kind === 'building' && !s.searched && !S.zombiesIn(state, s.zone).length;
+  const canSearch = (state.board.zones[s.zone].kind === 'building' || S.hasSkill(s, 'scavenger')) && !s.searched && !S.zombiesIn(state, s.zone).length;
   // Un movimiento gratis no sirve dentro de un coche ni si salir cuesta acciones por los zombis.
   const canMove = !S.carOf(state, s.id) && (S.hasSkill(s, 'slip') || !S.zombiesIn(state, s.zone).length);
   const here = S.zombiesIn(state, s.zone).length;
@@ -177,7 +184,8 @@ function exhausted(state, s) {
   const ready = k => S.hasSkill(s, k) && !s.used[k];
   const extra = (ready('freeMelee') && here && armed(false)) || (ready('freeRanged') && armed(true))
     || (ready('freeCombat') && ((here && armed(false)) || armed(true))) || (ready('shove') && here)
-    || (ready('charge') && state.zombies.length) || (!s.escaped && !S.noEscape(state, s));
+    || (ready('charge') && state.zombies.length) || s.freeStep || ready('taunt') && state.zombies.length
+    || (ready('lifesaver') && state.zombies.length) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
   return s.actionsLeft === 0 && !extra && !(s.freeReorg && s.found.length)
     && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove && canMove)
     && !(S.hasSkill(s, 'freeSearch') && !s.used.freeSearch && canSearch);
@@ -233,7 +241,7 @@ function endRound(state) {
   state.turn = state.first;
   state.round++;
   for (const s of state.survivors) {
-    Object.assign(s, { actionsLeft: 3 + s.skills.filter(k => k === 'action').length, used: {}, searched: false, freeReorg: false, done: !!s.escaped });
+    Object.assign(s, { actionsLeft: 3 + s.skills.filter(k => k === 'action').length, used: {}, searched: false, freeReorg: false, freeStep: false, done: !!s.escaped });
     [...s.hands, ...s.backpack].forEach(c => delete c.spent);
   }
   state.phase = 'players';

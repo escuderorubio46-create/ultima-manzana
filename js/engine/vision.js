@@ -1,7 +1,7 @@
 import { neighbors } from './map.js';
 
 // Devuelve Map<zoneId, alcance> de lo que se ve desde una zona.
-export function visibleZones(board, fromId) {
+export function visibleZones(board, fromId, home = false) {
   const from = board.zones[fromId];
   const seen = new Map([[fromId, 0]]);
   const passable = id => neighbors(board, id).filter(n => !n.edge.door || n.edge.open).map(n => n.id);
@@ -10,7 +10,17 @@ export function visibleZones(board, fromId) {
     for (const id of passable(fromId)) {
       let current = board.zones[id];
       add(current, 1);
-      if (current.kind === 'building') continue;
+      if (current.kind === 'building') {
+        // Defensor del hogar: dentro de un edificio se sigue viendo en línea recta.
+        const dx = current.x - from.x, dy = current.y - from.y;
+        for (let range = 2; home; range++) {
+          const next = board.zones[`${current.x + dx},${current.y + dy}`];
+          if (!next || next.kind !== 'building' || !passable(current.id).includes(next.id)) break;
+          seen.set(next.id, range);
+          current = next;
+        }
+        continue;
+      }
       // Por una salida a la calle se sigue viendo en línea recta.
       const dx = current.x - from.x, dy = current.y - from.y;
       for (let range = 2; ; range++) {

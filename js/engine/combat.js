@@ -1,8 +1,11 @@
 import { WEAPONS, ZOMBIES, hpOf, maxWounds } from './content.js';
 import { getSurvivor } from './state.js';
 import { visibleZones } from './vision.js';
-import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem } from './survivor.js';
+import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff } from './survivor.js';
 import { neighbors } from './map.js';
+
+// El azar de la acción en curso, para lo que se roba al matar.
+let random;
 
 // El reglamento consultado no da estos valores: son propios.
 export const CAR_ATTACK = { dice: 3, acc: 4, dmg: 2 };
@@ -19,36 +22,50 @@ function prepare(state, id, slot, ranged) {
   if (!weapon || (ranged ? weapon.max < 1 : weapon.max > 0)) return fail('Esa arma no sirve para este ataque.');
   if (card.spent) return fail('Está descargada: gasta 1 acción en recargar.');
   // Primero se gasta el combate gratis propio de ese tipo, después el de cualquiera.
-  const free = [ranged ? 'freeRanged' : 'freeMelee', 'freeCombat'].find(k => hasSkill(s, k) && !s.used[k]);
+  const other = s.hands[1 - slot];
+  const twinned = weapon.dual || hasSkill(s, 'ambidextrous') || hasSkill(s, ranged ? 'gunslinger' : 'swordmaster');
+  const dual = other?.key === card.key && twinned && !other.spent;
+  const free = [ranged ? 'freeRanged' : 'freeMelee', 'freeCombat', ...(dual ? ['dualExpert'] : [])].find(k => hasSkill(s, k) && !s.used[k]);
   if (!free && s.actionsLeft < 1) return fail('No quedan acciones suficientes.');
   const spend = () => { if (free) s.used[free] = true; else s.actionsLeft--; };
   if (choked(state, s)) return fail(CHOKED);
-  const other = s.hands[1 - slot];
-  const dual = other?.key === card.key && (weapon.dual || hasSkill(s, 'ambidextrous')) && !other.spent;
-  const dice = (weapon.dice + (hasSkill(s, ranged ? 'diceRanged' : 'diceMelee') ? 1 : 0)) * (dual ? 2 : 1);
-  const damage = weapon.dmg + (!ranged && hasSkill(s, 'damageMelee') ? 1 : 0);
-  const fired = () => { if (weapon.reload) [card, ...(dual ? [other] : [])].forEach(c => { c.spent = true; }); };
+  const bonus = hasSkill(s, ranged ? 'diceRanged' : 'diceMelee') ? 1 : 0;
+  // Bárbaro y Ráfaga cambian los dados del arma por los zombis de la zona atacada.
+  const dice = zone => {
+    const swarm = hasSkill(s, ranged ? 'fullAuto' : 'barbarian') ? zombiesIn(state, zone).length : 0;
+    return (Math.max(weapon.dice, swarm) + bonus) * (dual ? 2 : 1);
+  };
+  const base = !ranged && hasSkill(s, 'superStrength') ? Math.max(3, weapon.dmg) : weapon.dmg;
+  const damage = base + (!ranged && hasSkill(s, 'damageMelee') ? 1 : 0);
+  const fired = () => { if (weapon.reload && !hasSkill(s, 'freeReload')) [card, ...(dual ? [other] : [])].forEach(c => { c.spent = true; }); };
   const accuracy = Math.max(2, weapon.acc - (hasSkill(s, ranged ? 'plusRanged' : 'plusMelee') ? 1 : 0));
   return ok({ s, weapon, dice, damage, fired, spend, accuracy });
 }
 
 const throwDice = (dice, rng) => Array.from({ length: dice }, () => rng.d6());
+// Con un 6, +1 dado: se tira después de decidir si se repite.
+function explode(state, ctx, rng) {
+  if (!hasSkill(getSurvivor(state, ctx.survivorId), 'sixDie')) return;
+  for (let i = 0; i < ctx.rolls.length && ctx.rolls.length < 40; i++) if (ctx.rolls[i] === 6) ctx.rolls.push(rng.d6());
+}
 
 // Tira los dados; si el jugador puede repetir y ha fallado alguno, decide antes de aplicar.
 function attack(state, s, weapon, ctx, rng) {
   ctx.rolls = throwDice(ctx.dice, rng);
   ctx.rerolls = (hasSkill(s, 'lucky') ? 1 : 0) + (weapon.ammo && hasItem(s, weapon.ammo) ? 1 : 0);
-  return settleRoll(state, ctx);
+  return settleRoll(state, ctx, rng);
 }
 
-function settleRoll(state, ctx) {
+function settleRoll(state, ctx, rng) {
   const hits = ctx.rolls.filter(r => r >= ctx.accuracy).length;
   const zone = ctx.ranged ? ctx.zone : getSurvivor(state, ctx.survivorId).zone;
   const wanted = zombiesIn(state, zone).filter(z => hpOf(z) <= ctx.damage).length;
-  const risk = ctx.ranged && !ctx.sniper && present(state).some(v => v.id !== ctx.survivorId && v.zone === zone);
+  const shooter = getSurvivor(state, ctx.survivorId);
+  const risk = ctx.ranged && !ctx.sniper && !hasSkill(shooter, 'steadyHand')
+    && present(state).some(v => v.id !== ctx.survivorId && v.zone === zone && !hasSkill(v, 'lowProfile'));
   // Si ya cae todo lo que puede caer y no hay a quién herir, no se pregunta.
   const enough = wanted > 0 && hits >= wanted && !risk;
-  if (!ctx.rerolls || enough || hits === ctx.rolls.length) return finish(state, ctx);
+  if (!ctx.rerolls || enough || hits === ctx.rolls.length) { explode(state, ctx, rng); return finish(state, ctx); }
   state.pending = { kind: 'reroll', options: ['reroll', 'keep'], count: 1, ctx };
   return ok({ rolls: ctx.rolls, hits: ctx.rolls.filter(r => r >= ctx.accuracy).length, killed: [], friendly: [], waiting: true });
 }
@@ -56,9 +73,11 @@ function settleRoll(state, ctx) {
 export function resolveReroll(state, choice, rng) {
   const p = state.pending;
   if (p?.kind !== 'reroll' || !p.options.includes(choice)) return false;
+  random = rng;
   const ctx = p.ctx;
   state.pending = null;
-  if (choice === 'reroll') { ctx.rolls = throwDice(ctx.dice, rng); ctx.rerolls--; return settleRoll(state, ctx); }
+  if (choice === 'reroll') { ctx.rolls = throwDice(ctx.dice, rng); ctx.rerolls--; return settleRoll(state, ctx, rng); }
+  explode(state, ctx, rng);
   return finish(state, ctx);
 }
 
@@ -72,6 +91,7 @@ function finish(state, ctx) {
     const killed = kill(state, s, order, hits, ctx.damage);
     // Segador: una vez por golpe, cae otro igual que el primero.
     if (hasSkill(s, 'reaper') && killed.length) killed.push(...kill(state, s, zombiesIn(state, s.zone).filter(z => z.type === killed[0]), 1, ctx.damage));
+    if (killed.length && hasSkill(s, 'hitRun')) s.freeStep = true;
     return ok({ rolls, hits, killed, friendly: [] });
   }
   // Con la misma prioridad, primero los que este arma puede matar.
@@ -79,8 +99,9 @@ function finish(state, ctx) {
   if (ctx.sniper) targets = chosen(targets, ctx.targetIds);
   // A distancia, sin Puntería, los aciertos no saltan a quien va detrás en la prioridad.
   const killed = kill(state, s, targets, hits, ctx.damage, !ctx.sniper);
-  const misses = ctx.sniper ? 0 : rolls.length - hits;
-  const friends = present(state).filter(v => v !== s && v.zone === ctx.zone);
+  if (killed.length && hasSkill(s, 'hitRun')) s.freeStep = true;
+  const misses = ctx.sniper || hasSkill(s, 'steadyHand') ? 0 : rolls.length - hits;
+  const friends = present(state).filter(v => v !== s && v.zone === ctx.zone && !hasSkill(v, 'lowProfile'));
   const hurt = { survivorId: s.id, shooter: s.id, zone: ctx.zone, damage: ctx.damage, spared: [] };
   const friendly = [];
   if (misses && friends.length > 1) state.pending = { kind: 'friendly', options: friends.map(v => v.id), count: misses, ctx: hurt };
@@ -107,15 +128,20 @@ export function resolveFriendly(state, choice) {
 }
 
 function kill(state, s, targets, hits, damage, absorb = false) {
-  const killed = [];
+  const killed = [], zones = new Set();
   for (const z of targets.slice(0, hits)) {
     if (damage < hpOf(z)) { if (absorb) break; continue; }
     state.zombies.splice(state.zombies.indexOf(z), 1);
+    zones.add(z.zone);
     killed.push(z.type);
     state.kills++;
     state.stats[s.id].kills++;
     if (z.type === 'colossus') state.stats[s.id].abominations++;
     gainXp(state, s.id, ZOMBIES[z.type].xp);
+  }
+  for (const zone of zones) {
+    if (zombiesIn(state, zone).length) continue;
+    for (const v of present(state).filter(o => o.zone === zone && hasSkill(o, 'holdNose'))) sniff(state, v, random);
   }
   return killed;
 }
@@ -132,8 +158,10 @@ const chosen = (list, ids) => [...[...new Set(Array.isArray(ids) ? ids : [])].ma
 export function melee(state, id, slot, targetIds = [], rng) {
   const p = prepare(state, id, slot, false);
   if (!p.ok) return p;
-  const { s, weapon, dice, damage, fired, spend, accuracy } = p;
+  const { s, weapon, damage, fired, spend, accuracy } = p;
   if (!zombiesIn(state, s.zone).length) return fail('No hay zombis en tu zona.');
+  random = rng;
+  const dice = p.dice(s.zone);
   spend();
   fired();
   if (weapon.noisy) addNoise(state, s.zone);
@@ -143,20 +171,23 @@ export function melee(state, id, slot, targetIds = [], rng) {
 export function ranged(state, id, slot, zoneId, rng, { targetIds = [] } = {}) {
   const p = prepare(state, id, slot, true);
   if (!p.ok) return p;
-  const { s, weapon, dice, damage, fired, spend } = p;
-  const range = visibleZones(state.board, s.zone).get(zoneId);
+  const { s, weapon, damage, fired, spend } = p;
+  const range = visibleZones(state.board, s.zone, hasSkill(s, 'homeDefender')).get(zoneId);
   const max = weapon.max + (hasSkill(s, 'range') ? 1 : 0);
-  if (range === undefined || range < weapon.min || range > max) return fail('Esa zona está fuera de alcance o de visión.');
+  const blank = range === 0 && hasSkill(s, 'pointBlank');
+  if (range === undefined || (range < weapon.min && !blank) || range > max) return fail('Esa zona está fuera de alcance o de visión.');
   spend();
   fired();
   if (weapon.noisy) addNoise(state, s.zone);
   const dark = state.options?.dark !== false && state.board.zones[zoneId].dark && !hasItem(s, 'flashlight');
   const accuracy = dark ? 6 - (hasSkill(s, 'plusRanged') ? 1 : 0) : p.accuracy;
-  const sniper = Boolean(weapon.sniper) || hasSkill(s, 'sniper');
+  const sniper = blank || Boolean(weapon.sniper) || hasSkill(s, 'sniper');
+  random = rng;
+  const dice = p.dice(zoneId);
   return attack(state, s, weapon, { survivorId: id, ranged: true, zone: zoneId, dice, damage, accuracy, targetIds, sniper }, rng);
 }
 
-export function throwMolotov(state, id, zoneId) {
+export function throwMolotov(state, id, zoneId, rng) {
   const s = getSurvivor(state, id);
   const slot = s.hands.findIndex(c => c.key === 'molotov');
   if (slot < 0) return fail('Necesitas un cóctel incendiario en las manos.');
@@ -165,6 +196,7 @@ export function throwMolotov(state, id, zoneId) {
   const free = ['freeRanged', 'freeCombat'].find(k => hasSkill(s, k) && !s.used[k]);
   if (!free && s.actionsLeft < 1) return fail('No quedan acciones suficientes.');
   if (choked(state, s)) return fail(CHOKED);
+  random = rng;
   if (free) s.used[free] = true; else s.actionsLeft--;
   state.decks.equipmentDiscard.push(...s.hands.splice(slot, 1));
   addNoise(state, s.zone);
@@ -192,6 +224,7 @@ export function drive(state, id, path, rng) {
   if (path[1] === car.zone) return fail('El coche no puede dar media vuelta.');
   if (s.actionsLeft < 1) return fail('No quedan acciones suficientes.');
   s.actionsLeft--;
+  random = rng;
   const rolls = [], killed = [], friendly = [];
   let hits = 0;
   for (const zone of path) {
@@ -205,7 +238,7 @@ export function drive(state, id, path, rng) {
     hits += good;
     killed.push(...kill(state, s, zombiesIn(state, zone).sort(byPriority), good, CAR_ATTACK.dmg, true));
     for (let miss = CAR_ATTACK.dice - good; miss > 0; miss--) {
-      const victim = present(state).filter(v => v.zone === zone && !carOf(state, v.id)).sort((a, b) => a.wounds - b.wounds)[0];
+      const victim = present(state).filter(v => v.zone === zone && !carOf(state, v.id) && !hasSkill(v, 'lowProfile')).sort((a, b) => a.wounds - b.wounds)[0];
       if (!victim) break;
       wound(state, victim, CAR_ATTACK.dmg);
       friendly.push(victim.id);

@@ -2,11 +2,12 @@ import { neighbors, distancesFrom } from './map.js';
 import { visibleZones } from './vision.js';
 import { SURVIVORS, ZOMBIES } from './content.js';
 import { getSurvivor } from './state.js';
-import { hasSkill, addLog, label } from './survivor.js';
+import { hasSkill, addLog, label, companionsOf } from './survivor.js';
 import { wound } from './combat.js';
 
 const survivorsIn = (state, zone) => state.survivors.filter(v => v.zone === zone && !v.escaped);
-const noiseAt = (state, zone) => (state.noise[zone] || 0) + survivorsIn(state, zone).length;
+const noiseAt = (state, zone) => (state.noise[zone] || 0)
+  + survivorsIn(state, zone).reduce((n, v) => n + 1 + companionsOf(state, v.id).length, 0);
 const loudest = (state, zones) => {
   const max = Math.max(0, ...zones.map(z => noiseAt(state, z)));
   return max ? zones.filter(z => noiseAt(state, z) === max) : [];

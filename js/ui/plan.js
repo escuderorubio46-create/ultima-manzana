@@ -1,3 +1,4 @@
+import { backSlots } from '../engine/survivor.js';
 import { WEAPONS } from '../engine/content.js';
 
 // Dónde quedará cada carta: la elección del jugador o el sitio que ya ocupa.
@@ -11,7 +12,7 @@ export function toReorganize(me, choices) {
   const plan = Object.entries(placements(me, choices));
   const pick = place => plan.filter(([, p]) => p === place).map(([id]) => id);
   const hands = pick('hands'), backpack = pick('backpack');
-  return hands.length <= 2 && backpack.length <= 3 ? { hands, backpack } : null;
+  return hands.length <= 2 && backpack.length <= backSlots(me) ? { hands, backpack } : null;
 }
 
 export const meleeNeedsAim = (state, me) => me.hands.some(c => WEAPONS[c.key]?.max === 0)
