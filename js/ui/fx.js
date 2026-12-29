@@ -63,7 +63,7 @@ function dice(roll) {
   return h('div', { class: 'fx-roll' },
     h('div', {}, `${roll.who} · ${roll.weapon}`),
     h('div', { class: 'dice' }, sorted.map((n, i) => h('span', { class: i < roll.hits ? 'die hit' : 'die' }, String(n)))),
-    h('div', {}, roll.killed.length ? `Cae: ${roll.killed.join(', ')}` : roll.hits ? 'Aciertos sin bajas' : 'Fallo'),
+    h('div', {}, roll.killed.length ? `Cae: ${roll.killed.join(', ')}` : roll.hits ? 'Aciertos sin bajas' : `Fallo${roll.need ? ` (hacía falta ${roll.need}+)` : ''}`),
     roll.friendly.length ? h('div', { class: 'bad' }, `¡Herido: ${roll.friendly.join(', ')}!`) : null);
 }
 

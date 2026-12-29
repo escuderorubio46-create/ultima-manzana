@@ -73,7 +73,7 @@ const TEXT = {
 // La última tirada queda a la vista de toda la mesa.
 function recordRoll(state, s, action, r, held) {
   state.lastRoll = { seq: (state.lastRoll?.seq || 0) + 1, who: nameOf(s.id), weapon: action.type === 'drive' ? 'Coche' : held ? cardName(held) : 'Ataque',
-    rolls: r.rolls, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who) };
+    rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who) };
 }
 
 export function deciderId(state) {
@@ -208,7 +208,7 @@ function exhausted(state, s) {
     || (ready('lifesaver') && neighbors(state.board, s.zone).some(n => (!n.edge.door || n.edge.open) && S.zombiesIn(state, n.id).length
       && state.survivors.some(v => v.zone === n.id && !v.escaped)))
     || (ready('dualExpert') && twins && (twins.max > 0 || here)) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
-  return s.actionsLeft === 0 && !extra && !(s.freeReorg && s.found.length)
+  return s.actionsLeft === 0 && !extra && !(s.freeReorg && (s.found.length || s.backpack.length))
     && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove && canMove)
     && !(S.hasSkill(s, 'freeSearch') && !s.used.freeSearch && canSearch);
 }

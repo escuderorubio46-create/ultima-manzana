@@ -188,7 +188,8 @@ function build(diff, mission, rng) {
       && !indoor.some(z => z.building === b && z.objective));
     if (!shelter) return null;
     board.shelter = shelter;
-    doors(shelter).forEach(e => Object.assign(e, { open: true, broken: true }));
+    // Tantas puertas rotas como herramientas: cada una se tapia gastando la suya.
+    rng.shuffle(doors(shelter)).slice(0, mission.count).forEach(e => Object.assign(e, { open: true, broken: true }));
   }
 
   if (mission.objective) {

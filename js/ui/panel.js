@@ -133,6 +133,7 @@ export function renderSide(view, ui, handlers) {
       senda(me),
       companionsOf(state, me.id).map(c => h('div', { class: 'acompanante' }, icon(c.id, 36),
         h('span', {}, `${def(c.id).name} te acompaña: ${SKILLS[def(c.id).skill]}`))),
+      me.tools ? h('div', { class: 'acompanante' }, icon('tools', 36), h('span', {}, `Herramientas: ${me.tools}. Cada puerta rota gasta una.`)) : null,
       myTurn && !me.done ? actions(view, me, ui, handlers)
         : [h('div', { class: 'espera' }, me.escaped ? `${def(me.id).name} está a salvo` : me.done ? `${def(me.id).name} ya ha actuado` : state.result ? 'Partida terminada' : state.pending ? 'Esperando una decisión' : `Juega ${current.name}`), ...equipo(me)])
       : h('div', { class: 'ficha espera' }, 'No llevas supervivientes'),
@@ -198,7 +199,7 @@ function actions({ state }, me, ui, { send, setUi }) {
     : null;
   return [
     h('div', { class: 'acciones' }, h('b', {}, me.actionsLeft === 1 ? '1 acción' : `${me.actionsLeft} acciones`), pips(maxActions(me), me.actionsLeft, 'pa')),
-    me.actionsLeft === 0 ? h('div', { class: 'aviso' }, me.found.length ? 'Decide qué cartas guardas.' : 'Sin acciones: usa lo gratis o pulsa Terminar.') : null,
+    me.actionsLeft === 0 ? h('div', { class: 'aviso' }, me.found.length ? 'Decide qué cartas guardas.' : me.freeReorg ? 'Ordena tu equipo gratis o pulsa Terminar.' : 'Sin acciones: usa lo gratis o pulsa Terminar.') : null,
     h('div', { class: 'jugadas' },
       MISSIONS[state.mission].escape && zone.exit ? simple('exit', 'Escapar', 'escape', 'Sales de la partida; misión cumplida antes') : null,
       !carOf(state, me.id) && state.cars.some(c => c.zone === me.zone) ? simple('board', 'Subir al coche', 'board', 'Sin zombis en la zona; caben 4') : null,
@@ -210,7 +211,7 @@ function actions({ state }, me, ui, { send, setUi }) {
       weapons,
       me.hands.map((c, slot) => c.key === 'food' ? simple(c.key, 'Comer', 'use', state.mission === 'salida' ? '+2 puntos, 1 acción; deja de contar para la misión' : '+2 puntos, 1 acción', { slot })
         : null),
-      MISSIONS[state.mission].barricade ? aim('door', 'Tapiar puerta', 'barricade', 'Con las herramientas y sin zombis, 1 acción') : null,
+      MISSIONS[state.mission].barricade ? aim('door', 'Tapiar puerta', 'barricade', 'Gasta una herramienta que lleves. Sin zombis, 1 acción') : null,
       MISSIONS[state.mission].neutralize && zone.spawn ? simple('spawn', 'Cerrar entrada', 'neutralize', 'Sin zombis en la zona, 1 acción') : null,
       hasSkill(me, 'shove') ? aim('hit', 'Empujar', 'shove', 'Gratis, una vez por turno: saca a los zombis de tu zona') : null,
       hasSkill(me, 'taunt') ? aim('noise', 'Provocar', 'taunt', 'Gratis, una vez por turno: los zombis de una zona a 1 o 2 vienen hacia ti') : null,
@@ -243,8 +244,9 @@ function inventory(state, me, ui, send, setUi) {
     [['hands', 'Mano'], ['backpack', 'Mochila'], ['drop', 'Tirar']].map(([v, text]) => h('option', { value: v, selected: plan[c.id] === v }, text)));
   const partners = state.survivors.filter(x => x !== me && !x.escaped && x.zone === me.zone);
   const partner = partners.find(x => x.id === ui.partner) || partners[0];
-  const theirs = partner ? [...partner.hands, ...partner.backpack, ...friends(companionsOf(state, partner.id))] : [];
-  const ours = [...me.hands, ...me.backpack, ...friends(companionsOf(state, me.id))];
+  const tools = p => Array.from({ length: p.tools || 0 }, (_, i) => ({ id: `t:${i + 1}`, key: 'tools', name: 'Herramientas' }));
+  const theirs = partner ? [...partner.hands, ...partner.backpack, ...friends(companionsOf(state, partner.id)), ...tools(partner)] : [];
+  const ours = [...me.hands, ...me.backpack, ...friends(companionsOf(state, me.id)), ...tools(me)];
   const tick = (list, c) => h('label', { class: 'row card' }, h('input', { type: 'checkbox', checked: ui[list].includes(c.id),
     onchange: e => setUi({ [list]: e.target.checked ? [...ui[list], c.id] : ui[list].filter(x => x !== c.id) }) }), icon(c.key, 22), c.name || cardName(c.key));
   const give = ui.give.filter(id => ours.some(c => c.id === id));

@@ -31,7 +31,8 @@ test('Barricadas: con las herramientas se tapian las puertas del refugio y se ga
   const inside = e => (outside(e) === e.a ? e.b : e.a);
   vera(s).zone = outside(broken[0]);
   assert.equal(act(s, { type: 'barricade', zone: inside(broken[0]) }).ok, false);
-  s.collected = 1;
+  s.collected = 2;
+  vera(s).tools = 2;
   for (const e of broken) {
     vera(s).zone = outside(s.board.edges.find(x => x.a === e.a && x.b === e.b));
     vera(s).actionsLeft = 3; vera(s).done = false;
@@ -77,6 +78,7 @@ test('probabilidades: dados, acierto, daño y media', () => {
   assert.deepEqual(odds(s, 'vera', 0), { dice: 2, acc: 2, dmg: 1, average: 1.7 });
   vera(s).hands = [card('rifle')];
   const dark = stateWith({ map: '.A' });
+  dark.options.dark = true;
   dark.survivors[0].hands = [card('rifle')];
   assert.equal(odds(dark, 'vera', 0, '1,0').acc, 6);
 });

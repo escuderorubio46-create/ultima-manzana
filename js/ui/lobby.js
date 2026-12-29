@@ -20,7 +20,7 @@ export function renderEntry(root, { create, join, resume }) {
   ));
 }
 
-const chosen = { difficulty: 'easy', mission: 'salida', team: SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign: false, cards: 'all', ultrared: false, fest: false, dark: true, colossi: Object.keys(ABOMINATIONS) };
+const chosen = { difficulty: 'easy', mission: 'salida', team: SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign: false, cards: 'all', ultrared: false, fest: false, dark: false, colossi: Object.keys(ABOMINATIONS) };
 
 export function renderLobby(root, view, { start }) {
   const host = view.you === 'p1';
@@ -65,7 +65,7 @@ export function renderLobby(root, view, { start }) {
       catch { button.textContent = link; }
     } }, 'Copiar enlace de invitación'),
     h('ul', {}, view.players.map(p => h('li', {}, p.name + (p.id === view.you ? ' (tú)' : '')))),
-    host ? [difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, colossi, mode('dark', ' Zonas oscuras: a distancia solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios'), teamTitle, h('div', { class: 'team' }, picks), startButton]
+    host ? [difficulty, mission, h('label', { class: 'campana' }, campaign, ' Campaña de 3 misiones'), goal, cards, colossi, mode('dark', ' Más difícil: en zonas oscuras se dispara solo con 6'), mode('ultrared', ' Ultrarrojo: habilidades más allá del rojo'), mode('fest', ' Festival de colosos: pueden salir varios'), teamTitle, h('div', { class: 'team' }, picks), startButton]
       : h('p', {}, 'Esperando a que el anfitrión empiece…'),
   ));
 }

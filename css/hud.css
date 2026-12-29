@@ -88,7 +88,7 @@
 .espera { font:18px var(--titulo); text-transform:uppercase; }
 
 /* Cartas */
-.manos, .halladas { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.manos, .halladas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .mochila { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .carta { display:flex; flex-direction:column; align-items:center; gap:2px; background:#f6ebd0; border:2px solid var(--tinta); border-radius:7px; box-shadow:2px 3px 0 #0008; padding:3px; min-width:0; }
 .carta b { align-self:stretch; text-align:center; background:var(--tinta); color:var(--papel); border-radius:3px; font:13px var(--titulo); font-weight:400; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 3px; }
@@ -98,10 +98,13 @@
 .carta.bolsa b { font-size:11px; }
 .carta.vacia { background:transparent; border-style:dashed; box-shadow:none; justify-content:center; color:#6d604c; font-size:12px; }
 .carta.mano.vacia { min-height:96px; } .carta.bolsa.vacia { min-height:56px; }
-.stats { display:grid; grid-template-columns:repeat(4,1fr); align-self:stretch; text-align:center; line-height:1; }
+.stats { display:grid; grid-template-columns:repeat(4,auto); justify-content:space-between; align-self:stretch; text-align:center; line-height:1; }
 .stats small { display:block; font-size:9px; }
 .stats b { display:block; background:none; color:var(--tinta); font-size:15px; }
-.stats em { grid-column:1 / -1; font-size:10px; color:var(--sangre); }
+/* Los rasgos ocupan el ancho de la carta y saltan de línea: antes se salían y tapaban la de al lado. */
+.stats .rasgos { grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0 6px; font-size:10px; }
+.stats .rasgos i { display:inline-flex; align-items:center; gap:2px; white-space:nowrap; }
+.stats em { color:var(--sangre); }
 .stats.solo { display:block; font-size:11px; }
 .mesa .carta select { width:100%; font-size:11px; padding:0; box-shadow:none; border-width:1px; }
 .halladas { border:3px dashed var(--sangre); padding:6px; }

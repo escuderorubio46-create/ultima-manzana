@@ -78,6 +78,7 @@ test('bonificaciones solo a su tipo de ataque', () => {
 });
 test('zona oscura exige 6 salvo linterna', () => {
   const [s, v] = setup('bruno', ['pistol'], '.A');
+  s.options.dark = true;
   s.board.edges[0].open = true;
   zombie(s, 'walker', '1,0');
   ranged(s, 'bruno', 0, '1,0', fixedRng([5]));

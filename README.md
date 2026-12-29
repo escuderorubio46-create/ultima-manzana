@@ -27,7 +27,7 @@ Solo hay uno en mesa. Se derriban con un arma de daño 3 (algunas de las cajas, 
 - Las cajas de armas dan un arma especial (o un ¡Aaahh!).
 
 ## El mapa
-- **Coches** (máximo 4 ocupantes). Subir (sin zombis en la zona), bajar y conducir cuestan 1 acción. Solo conduce quien subió primero. Se puede cambiar de asiento (1 acción). Conducir 1 zona no ataca; 2 zonas atropella en cada zona con zombis (3 dados, 4+, daño 2), sin dar media vuelta, y los fallos hieren a compañeros a pie.
+- **Coches** (máximo 4 ocupantes). Subir (sin zombis en la zona), bajar y conducir cuestan 1 acción. Solo conduce quien subió primero. Se puede cambiar de asiento (1 acción). Conducir 1 zona no ataca; 2 zonas atropella en cada zona con zombis (3 dados, 4+, daño 2), sin dar media vuelta, y los fallos hieren a compañeros y acompañantes a pie (si hay varios, decidís a quién).
 - **Coche de policía:** se puede registrar; se roban cartas hasta que sale un arma.
 - **Deportivo:** lleva un arma especial.
 - **Objetivos azul y verde:** activan la zona de aparición de su color. El verde abre la puerta verde.
@@ -50,10 +50,10 @@ Hace falta `vendor/peerjs.min.js` (biblioteca PeerJS). Después se sube la carpe
 
 - Niños (Gael y Luna): 2 heridas; se escabullen una vez por turno.
 - Misiones Limpieza (cerrar todas las entradas de zombis), Arsenal (4 cajas de armas y salir) y Leyenda (llegar al nivel rojo).
-- En la sala: cartas de zombis suaves, duras o todas; zonas oscuras; Ultrarrojo; festival de colosos.
+- En la sala: cartas de zombis suaves, duras o todas; zonas oscuras más difíciles (a distancia solo con 6, desactivado por defecto); Ultrarrojo; festival de colosos.
 - En Rescate los vecinos se convierten en acompañantes: siguen a su líder, le dan su habilidad azul, hacen ruido, ocupan sitio en el coche y se pasan con un intercambio.
 - 46 habilidades; al pasar el ratón por una se explica qué hace.
-- Misiones Barricadas (tapiar las puertas del refugio), Cortar la calle (aparcar dos coches en la zona marcada) y Alarma (hace ruido y no pueden alcanzarla).
+- Misiones Barricadas (tapiar las dos puertas rotas del refugio; cada una gasta una herramienta que lleve quien tapia, y se pueden intercambiar), Cortar la calle (aparcar dos coches en la zona marcada) y Alarma (hace ruido y no pueden alcanzarla).
 - En la sala se eligen qué colosos pueden salir.
 - En las decisiones de grupo (heridas, rezagados, fuego amigo) los demás pueden sugerir.
 - Cada arma muestra dados, acierto, media y daño antes de atacar.

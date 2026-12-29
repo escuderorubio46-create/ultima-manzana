@@ -12,7 +12,7 @@ export function odds(state, survivorId, slot, zone) {
   const swarm = hasSkill(s, ranged ? 'fullAuto' : 'barbarian') && (zone || !ranged) ? zombiesIn(state, zone || s.zone).length : 0;
   const dice = (Math.max(weapon.dice, swarm) + (hasSkill(s, ranged ? 'diceRanged' : 'diceMelee') ? 1 : 0)) * (dual ? 2 : 1);
   const plus = hasSkill(s, ranged ? 'plusRanged' : 'plusMelee') ? 1 : 0;
-  const dark = ranged && zone && state.options?.dark !== false && state.board.zones[zone].dark && !hasItem(s, 'flashlight');
+  const dark = ranged && zone && state.options?.dark === true && state.board.zones[zone].dark && !hasItem(s, 'flashlight');
   const acc = dark ? 6 - plus : Math.max(2, weapon.acc - plus);
   const base = !ranged && hasSkill(s, 'superStrength') ? Math.max(3, weapon.dmg) : weapon.dmg;
   const dmg = base + (!ranged && hasSkill(s, 'damageMelee') ? 1 : 0);
