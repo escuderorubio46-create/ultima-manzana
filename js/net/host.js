@@ -3,7 +3,8 @@ import { generateBoard } from '../engine/map.js';
 import { createRng } from '../engine/rng.js';
 import { applyAction, reassign } from '../engine/game.js';
 import { nextChapter } from '../engine/campaign.js';
-import { CAMPAIGN } from '../engine/content.js';
+import { CAMPAIGN, SURVIVORS, TEAM_SIZE } from '../engine/content.js';
+import { togglePick, trimPicks, fillPicks } from '../engine/picks.js';
 
 export const PREFIX = 'ultima-manzana-';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -33,11 +34,14 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
   const connections = new Map();
   const heard = new WeakMap();
   const probing = new Set();
-  const view = you => ({ code: room.code, you, players: room.players, state: room.state });
+  const view = you => ({ code: room.code, you, players: room.players, picks: room.picks || {}, state: room.state });
   // La semilla y el orden de las barajas solo los tiene el anfitrión.
   const redacted = you => ({ ...view(you), state: room.state && { ...room.state, decks: { ...room.state.decks, seed: 0, spawn: [], equipment: [], epic: [] } } });
 
+  const seated = () => room.players.map(p => p.id);
+
   function publish() {
+    if (!room.state) room.picks = trimPicks(room.picks || {}, seated());
     if (room.state) for (const p of room.state.players) p.connected = Boolean(room.players.find(x => x.id === p.id)?.connected);
     for (const [id, conn] of [...connections, ...watching]) conn.send({ t: 'state', ...redacted(id) });
     // Se guarda antes de pintar: un fallo de la interfaz no debe perder la jugada.
@@ -139,6 +143,13 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
     if (room.state) delete room.state.undo;
   }
 
+  // Cada uno elige lo suyo, y solo antes de empezar.
+  function pick(playerId, survivorId) {
+    if (room.state || !seated().includes(playerId)) return;
+    room.picks = togglePick(room.picks || {}, seated(), playerId, survivorId);
+    publish();
+  }
+
   // Señalar no es jugar: vale en cualquier momento, como mucho una vez por segundo.
   function mark(playerId, zone) {
     const player = room.players.find(p => p.id === playerId);
@@ -167,6 +178,7 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       if (msg?.t === 'join' && !conn.playerId && !conn.joining && !conn.watcher) join(conn, msg.name);
       else if (msg?.t === 'mark' && playerId && typeof msg.zone === 'string') mark(playerId, msg.zone);
       else if (msg?.t === 'suggest' && playerId) suggest(playerId, msg.option);
+      else if (msg?.t === 'pick' && playerId) pick(playerId, msg.id);
       else if (msg?.t === 'action' && playerId && msg.action) {
         const result = act(playerId, msg.action);
         if (!result.ok) conn.send({ t: 'error', message: result.error });
@@ -202,7 +214,20 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
   return {
     code: room.code,
     act: action => act('p1', action),
-    lobby() { forget(); room.state = null; publish(); },
+    lobby() {
+      forget();
+      room.state = null;
+      // Los que se fueron no guardan sitio en la sala.
+      room.players = room.players.filter(p => p.connected || p.id === 'p1');
+      publish();
+    },
+    pick: id => pick('p1', id),
+    fill() {
+      if (room.state) return;
+      const order = createRng({ seed: Math.floor(Math.random() * 2 ** 31) }).shuffle(SURVIVORS.map(s => s.id));
+      room.picks = fillPicks(room.picks || {}, seated(), order);
+      publish();
+    },
     mark: zone => mark('p1', zone),
     suggest: option => suggest('p1', option),
     nextChapter() {
@@ -215,10 +240,13 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       return { ok: true };
     },
     start({ difficulty, mission, team, options, campaign = false, seed = Math.floor(Math.random() * 2 ** 31) }) {
+      const picked = Object.keys(room.picks || {}).length;
+      if (picked && picked < TEAM_SIZE) return { ok: false, error: 'Faltan personajes por elegir.' };
+      if (picked) team = SURVIVORS.map(s => s.id).filter(id => room.picks[id]);
       if (campaign) mission = CAMPAIGN[0];
       const board = generateBoard(difficulty, mission, createRng({ seed }));
       room.undo = null;
-      room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board, team, options, campaign: campaign ? { chapter: 0 } : null });
+      room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board, team, options, owners: room.picks, campaign: campaign ? { chapter: 0 } : null });
       publish();
       return { ok: true };
     },

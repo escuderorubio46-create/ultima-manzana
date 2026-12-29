@@ -101,8 +101,9 @@ function carta(c) {
   return h('div', { class: `fx-carta spawn ${card.kind}` }, h('small', {}, `Entra por ${label(c.zone)}`),
     h('b', {}, card.kind === 'none' ? 'Nada' : ZOMBIES[card.type].name),
     card.kind === 'none' ? null : icon(card.type, 56),
+    c.note ? h('em', {}, c.note) : null,
     card.kind === 'rush' ? h('em', {}, '¡Atacan ya!') : extra ? h('em', {}, 'Activación extra (azul: nada)') : null,
-    extra || card.kind === 'none' ? null : h('ul', {}, Object.entries(card.n).reverse().map(([k, v]) => h('li', { class: k === c.level ? `${k} on` : k }, `${LEVELS[k]}: ${v}`))));
+    extra || c.note || card.kind === 'none' ? null : h('ul', {}, Object.entries(card.n).reverse().map(([k, v]) => h('li', { class: k === c.level ? `${k} on` : k }, `${LEVELS[k]}: ${v}`))));
 }
 
 function cards(list) {

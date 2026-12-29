@@ -26,6 +26,7 @@ export function joinRoom({ peerFactory, code, name, onState, onError, onMark = (
     act: action => conn?.send({ t: 'action', action }),
     mark: zone => conn?.send({ t: 'mark', zone }),
     suggest: option => conn?.send({ t: 'suggest', option }),
+    pick: id => conn?.send({ t: 'pick', id }),
     leave() { left = true; clearTimeout(timer); conn?.close(); peer.destroy?.(); },
   };
   globalThis.addEventListener?.('pagehide', () => api.leave());

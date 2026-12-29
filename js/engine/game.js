@@ -207,7 +207,7 @@ function exhausted(state, s) {
     || (ready('charge') && near(1)) || s.freeStep || (ready('taunt') && near(1))
     || (ready('lifesaver') && neighbors(state.board, s.zone).some(n => (!n.edge.door || n.edge.open) && S.zombiesIn(state, n.id).length
       && state.survivors.some(v => v.zone === n.id && !v.escaped)))
-    || (ready('dualExpert') && twins && (twins.max > 0 || here)) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
+    || s.hands.some(c => c.key === 'energy') || (ready('dualExpert') && twins && (twins.max > 0 || here)) || (ready('breakIn') && neighbors(state.board, s.zone).some(n => n.edge.door && !n.edge.open)) || (!s.escaped && !S.noEscape(state, s));
   return s.actionsLeft === 0 && !extra && !(s.freeReorg && (s.found.length || s.backpack.length))
     && !(S.hasSkill(s, 'freeMove') && !s.used.freeMove && canMove)
     && !(S.hasSkill(s, 'freeSearch') && !s.used.freeSearch && canSearch);

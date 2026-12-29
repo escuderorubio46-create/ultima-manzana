@@ -1,4 +1,4 @@
-import { SPAWN_DECK, ZOMBIES, ABOMINATIONS, zombieName, THRESHOLDS, DANGER, DIFFICULTY, SURVIVORS } from './content.js';
+import { SPAWN_DECK, ZOMBIES, ABOMINATIONS, zombieName, THRESHOLDS, DANGER, SURVIVORS } from './content.js';
 import { getSurvivor } from './state.js';
 import { addLog, label, gainXp, announce } from './survivor.js';
 import { startActivation, runZombiePhase } from './zombies.js';
@@ -40,8 +40,7 @@ function drawOne(state, zone, rng) {
   const level = dangerLevel(state);
   const name = ZOMBIES[card.type].name;
   announce(state, { kind: 'spawn', card: card.id, zone, level });
-  const skip = card.kind === 'colossus' && level === 'blue' && !DIFFICULTY[state.difficulty].blueColossus;
-  if (card.kind === 'none' || skip) return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
+  if (card.kind === 'none') return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
   if (card.kind === 'extra') {
     if (level === 'blue') return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
     addLog(state, 'Aparición', `Activación extra de ${name}.`);
@@ -52,7 +51,11 @@ function drawOne(state, zone, rng) {
   const count = card.n[level];
   if (!count) return addLog(state, 'Aparición', `${label(zone)}: no sale nada.`);
   const { ids, short } = place(state, card.type, count, zone, rng);
-  addLog(state, 'Aparición', `${label(zone)}: ${ids.length} ${name}(es)${card.kind === 'rush' ? ', ¡atacan ya!' : '.'}`);
+  if (!ids.length && card.type === 'colossus') {
+    // La carta se enseña a todos: si no sale figura, tiene que decir por qué.
+    state.shown.at(-1).note = 'Ya hay un coloso en la mesa: se activa de nuevo.';
+    addLog(state, 'Aparición', `${label(zone)}: el coloso que ya está se activa de nuevo.`);
+  } else addLog(state, 'Aparición', `${label(zone)}: ${ids.length} ${name}(es)${card.kind === 'rush' ? ', ¡atacan ya!' : '.'}`);
   if (card.kind === 'rush') startActivation(state, ids);
   for (const z of state.zombies.filter(q => ids.includes(q.id) && q.variant)) addLog(state, 'Aparición', `¡${zombieName(z)}! ${ABOMINATIONS[z.variant].text}`);
   if (short) {

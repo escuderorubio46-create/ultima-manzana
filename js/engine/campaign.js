@@ -15,7 +15,8 @@ export function nextChapter(state, seed) {
   const difficulty = LEVELS[won && level < 1 ? level + 1 : level];
   const mission = CAMPAIGN[chapter];
   const next = createState({ difficulty, mission, players: state.players, seed, team: state.survivors.map(s => s.id),
-    board: generateBoard(difficulty, mission, createRng({ seed })), campaign: { chapter }, options: state.options });
+    board: generateBoard(difficulty, mission, createRng({ seed })), campaign: { chapter }, options: state.options,
+    owners: Object.fromEntries(state.survivors.map(s => [s.id, s.ownerId])) });
   next.survivors.forEach((s, i) => {
     const kept = state.survivors[i].hands[0];
     // A la mochila: el arma inicial se queda, para no perder los abrepuertas.

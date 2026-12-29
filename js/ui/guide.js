@@ -1,7 +1,7 @@
 // La guía: un libro con las armas, los objetos y los zombis. Las cifras salen del motor, así no se quedan viejas.
 import { h } from './dom.js';
 import { icon } from './art.js';
-import { WEAPONS, ITEMS, STARTING, EQUIPMENT, EPIC, ZOMBIES, ABOMINATIONS, cardName } from '../engine/content.js';
+import { WEAPONS, ITEMS, STARTING, EQUIPMENT, EXTRA_EQUIPMENT, EPIC, ZOMBIES, ABOMINATIONS, cardName } from '../engine/content.js';
 
 export const STAT_HELP = [
   { name: 'Dados', text: 'Cuántos dados tiras en cada ataque.' },
@@ -17,11 +17,12 @@ export const STAT_HELP = [
 ];
 
 export function weaponGroups() {
-  const list = keys => keys.map(key => ({ key, ...WEAPONS[key], copies: EQUIPMENT[key] || 0 }));
+  const list = keys => keys.map(key => ({ key, ...WEAPONS[key], copies: EQUIPMENT[key] || EXTRA_EQUIPMENT[key] || 0 }));
   const start = [...new Set(STARTING)];
   return [
     { title: 'Equipo inicial', weapons: list(start) },
     { title: 'Se encuentran al buscar', weapons: list(Object.keys(EQUIPMENT).filter(k => WEAPONS[k] && !start.includes(k))) },
+    { title: 'Extra (se pueden quitar en la sala)', weapons: list(Object.keys(EXTRA_EQUIPMENT).filter(k => WEAPONS[k])) },
     { title: 'Cajas de armas', weapons: list(EPIC) },
   ];
 }
@@ -31,6 +32,9 @@ const ITEM_TEXT = {
   molotov: 'Desde la mano se lanza a tu zona o a una vecina a la vista. Hace ruido y elimina todo lo que haya allí, colosos y supervivientes incluidos.',
   food: 'Comerla da 2 puntos. En la misión Salida hay que reunir 3.',
   aaahh: 'No es un objeto: al robarlo aparece un zombi en tu zona.',
+  medkit: 'Extra. En la mano, 1 acción: cura 1 herida al más herido de tu zona, incluido tú.',
+  energy: 'Extra. En la mano, gratis: 1 acción más este turno.',
+  firecracker: 'Extra. En la mano, 1 acción: hace mucho ruido en tu zona o en una vecina a la vista, para atraer a los zombis lejos.',
   ammo: 'Deja repetir la tirada de un arma de balas.',
   shells: 'Deja repetir la tirada de un arma de cartuchos.',
 };

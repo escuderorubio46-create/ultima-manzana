@@ -48,11 +48,11 @@ test('activación extra no hace nada en azul y sí en amarillo', () => {
   runSpawn(s, rng);
   assert.equal(z.zone, '2,0');
 });
-test('coloso no sale en azul en fácil', () => {
+test('el coloso sale también en nivel azul y en fácil', () => {
   const s = setup();
   deck(s, id('colossus', 'colossus'));
   runSpawn(s, rng);
-  assert.equal(s.zombies.length, 0);
+  assert.deepEqual(s.zombies.map(z => [z.type, z.zone]), [['colossus', '0,0']]);
 });
 test('reserva agotada: se colocan los que quedan y se activan', () => {
   const s = setup();
@@ -81,4 +81,15 @@ test('naranja encola habilidad', () => {
   assert.deepEqual(s.skillQueue, [{ survivorId: 'iker', level: 'orange' }]);
   chooseSkill(s, 'range');
   assert.ok(getSurvivor(s, 'iker').skills.includes('range'));
+});
+test('la carta del coloso explica por qué no aparece ninguno', () => {
+  const s = setup();
+  deck(s, id('colossus', 'colossus'));
+  runSpawn(s, rng);
+  assert.equal(s.shown.at(-1).note, undefined);
+  deck(s, id('colossus', 'colossus'));
+  runSpawn(s, rng);
+  assert.match(s.shown.at(-1).note, /se activa/);
+  assert.equal(s.zombies.filter(z => z.type === 'colossus').length, 1);
+  assert.ok(!s.log.some(e => e.text.includes('0 coloso')));
 });

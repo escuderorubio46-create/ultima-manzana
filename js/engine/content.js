@@ -68,6 +68,11 @@ export const WEAPONS = {
   rifle: w('Rifle de precisión', 1, 3, 2, 1, 3, true, false, false, { ammo: 'ammo', sniper: true }),
   shotgun: w('Escopeta', 2, 4, 2, 0, 1, true, false, false, { ammo: 'shells' }),
   sawedoff: w('Recortada', 2, 3, 1, 0, 1, true, false, true, { ammo: 'shells', reload: true }),
+  // Armas extra, fuera del mazo original.
+  shovel: w('Pala', 2, 5, 2, 0, 0, false, false),
+  revolver: w('Revólver', 1, 4, 2, 0, 1, true, false, false, { ammo: 'ammo' }),
+  nailgun: w('Clavadora', 3, 5, 1, 0, 1, false, false),
+  crossbow: w('Ballesta', 1, 3, 2, 1, 2, false, false, false, { reload: true }),
   // Armas de las cajas.
   mazo: w('Mazo de obra', 3, 4, 3, 0, 0, true, true),
   cutter: w('Cortadora radial', 5, 4, 3, 0, 0, true, true),
@@ -83,6 +88,8 @@ export const WEAPONS = {
 export const ITEMS = {
   flashlight: { name: 'Linterna', text: 'Robas 2 cartas al buscar' }, molotov: { name: 'Cóctel incendiario', text: 'Elimina todo lo que haya en la zona' },
   food: { name: 'Comida', text: 'Comerla: +2 puntos' }, aaahh: { name: '¡Aaahh!' },
+  medkit: { name: 'Botiquín', text: 'Cura 1 herida' }, energy: { name: 'Bebida energética', text: '+1 acción' },
+  firecracker: { name: 'Petardo', text: 'Ruido a distancia' },
   ammo: { name: 'Balas de sobra', text: 'Repite la tirada con armas de balas' },
   shells: { name: 'Cartuchos de sobra', text: 'Repite la tirada con armas de cartuchos' },
 };
@@ -91,6 +98,8 @@ export const cardName = key => (WEAPONS[key] || ITEMS[key]).name;
 export const STARTING = ['bat', 'crowbar', 'axe', 'pistol', 'pistol', 'pistol'];
 export const EQUIPMENT = { aaahh: 4, food: 6, chainsaw: 2, crowbar: 1, axe: 1, flashlight: 2, katana: 2, knives: 2,
   machete: 4, molotov: 4, pistol: 1, ammo: 3, shells: 3, sawedoff: 4, shotgun: 2, rifle: 2, smg: 2 };
+// Cartas que se suman al mazo con la opción «Objetos y armas extra». La comida de más evita que Salida se alargue.
+export const EXTRA_EQUIPMENT = { food: 2, shovel: 2, revolver: 2, nailgun: 2, crossbow: 1, medkit: 3, energy: 3, firecracker: 3 };
 export const EPIC = ['mazo', 'cutter', 'golden', 'militar', 'heavy', 'twins', 'auto', 'cannon', 'harpoon'];
 export const EPIC_DECK = [...EPIC, 'aaahh', 'aaahh'];
 
@@ -162,9 +171,9 @@ export const MISSIONS = {
 };
 
 export const DIFFICULTY = {
-  easy: { name: 'Fácil', cols: 2, rows: 2, spawns: 2, dark: 0.3, blueColossus: false },
-  medium: { name: 'Media', cols: 3, rows: 2, spawns: 3, dark: 0.45, blueColossus: false },
-  hard: { name: 'Difícil', cols: 3, rows: 3, spawns: 4, dark: 0.65, blueColossus: true },
+  easy: { name: 'Fácil', cols: 2, rows: 2, spawns: 2, dark: 0.3 },
+  medium: { name: 'Media', cols: 3, rows: 2, spawns: 3, dark: 0.45 },
+  hard: { name: 'Difícil', cols: 3, rows: 3, spawns: 4, dark: 0.65 },
 };
 
 // Objetivo secundario: opcional, premia con un arma especial.

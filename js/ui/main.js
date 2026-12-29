@@ -85,7 +85,8 @@ function render() {
   const { state, you } = view;
   if (!state) {
     document.querySelector('.fx-end')?.remove();
-    return renderLobby(root, view, { start: config => { const r = session.start(config); if (!r.ok) warn(r.error); } });
+    return renderLobby(root, view, { start: config => { const r = session.start(config); if (!r.ok) warn(r.error); },
+      pick: id => session.pick(id), fill: () => session.fill() });
   }
   const mine = state.survivors.filter(s => s.ownerId === you);
   const active = mine.find(s => s.id === state.activeSurvivor);

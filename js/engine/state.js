@@ -1,7 +1,7 @@
-import { SURVIVORS, TEAM_SIZE, STARTING, EQUIPMENT, EPIC_DECK, spawnIds, SIDE } from './content.js';
+import { SURVIVORS, TEAM_SIZE, STARTING, EQUIPMENT, EXTRA_EQUIPMENT, EPIC_DECK, spawnIds, SIDE } from './content.js';
 import { createRng } from './rng.js';
 
-export function createState({ difficulty, mission, players, seed, board, team = SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign = null, options = {} }) {
+export function createState({ difficulty, mission, players, seed, board, team = SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id), campaign = null, options = {}, owners = {} }) {
   const chosen = [...new Set(team)].map(id => SURVIVORS.find(s => s.id === id));
   if (team.length !== TEAM_SIZE || chosen.length !== TEAM_SIZE || chosen.includes(undefined)) throw new Error('Elige seis supervivientes distintos.');
   if (players.length < 1 || players.length > 6) throw new Error('La partida es de 1 a 6 jugadores.');
@@ -16,7 +16,8 @@ export function createState({ difficulty, mission, players, seed, board, team = 
     cars: (board.cars || []).map((c, i) => ({ id: `car${i}`, type: c.type, zone: c.zone, riders: [], crate: c.type === 'muscle' })), log: [], result: null,
   };
   const rng = createRng(state.decks);
-  for (const [key, count] of Object.entries(EQUIPMENT))
+  const lists = options.extras ? [EQUIPMENT, EXTRA_EQUIPMENT] : [EQUIPMENT];
+  for (const [key, count] of lists.flatMap(Object.entries))
     for (let i = 0; i < count; i++) state.decks.equipment.push({ id: `c${++state.nextId}`, key });
   rng.shuffle(state.decks.equipment);
   state.decks.epic = rng.shuffle(EPIC_DECK.map(key => ({ id: `c${++state.nextId}`, key })));
@@ -25,7 +26,7 @@ export function createState({ difficulty, mission, players, seed, board, team = 
   const start = Object.values(board.zones).find(z => z.start).id;
   const gear = rng.shuffle([...STARTING]);
   state.survivors = chosen.map((s, i) => ({
-    id: s.id, ownerId: players[i % players.length].id, zone: start, wounds: 0, xp: 0, actionsLeft: 3,
+    id: s.id, ownerId: players.some(p => p.id === owners[s.id]) ? owners[s.id] : players[i % players.length].id, zone: start, wounds: 0, xp: 0, actionsLeft: 3,
     skills: [s.skill], hands: [{ id: `s${i}`, key: gear[i] }], backpack: [], found: [],
     used: {}, searched: false, freeReorg: false, done: false,
   }));

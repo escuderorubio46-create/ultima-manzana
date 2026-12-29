@@ -2,11 +2,14 @@
 
 Cooperativo de zombis por turnos para 1 a 6 jugadores, pensado para jugar hablando por llamada. Siempre juegan seis supervivientes, repartidos entre quienes haya.
 
+Con la opción **Objetos y armas extra** (activada por defecto) se suman al mazo pala, revólver, clavadora, ballesta, botiquín, bebida energética, petardo y 2 cartas de comida. Desmarcada, se juega con el mazo de 45 cartas.
+
 ## Jugar
 
 1. El anfitrión abre la web, escribe su nombre y pulsa **Crear sala**.
 2. Los demás abren la misma web, escriben nombre y código y pulsan **Unirse**.
-3. El anfitrión elige dificultad y misión y empieza.
+3. En la sala, cada jugador elige sus personajes (los seis se reparten por igual) y en la partida solo controla esos.
+4. El anfitrión elige dificultad y misión y empieza.
 
 Si alguien se cae, vuelve a entrar con el mismo nombre. El anfitrión puede retomar la partida desde su navegador.
 

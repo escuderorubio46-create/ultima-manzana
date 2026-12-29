@@ -212,6 +212,9 @@ function actions({ state }, me, ui, { send, setUi }) {
       simple('search', 'Buscar', 'search', 'En un edificio o coche de policía sin zombis, una vez por turno'),
       weapons,
       me.hands.map((c, slot) => c.key === 'food' ? simple(c.key, 'Comer', 'use', state.mission === 'salida' ? '+2 puntos, 1 acción; deja de contar para la misión' : '+2 puntos, 1 acción', { slot })
+        : c.key === 'medkit' ? simple(c.key, 'Usar botiquín', 'use', 'Cura 1 herida al más herido de tu zona, 1 acción', { slot })
+        : c.key === 'energy' ? simple(c.key, 'Beber', 'use', '+1 acción, gratis', { slot })
+        : c.key === 'firecracker' ? aim(c.key, 'Lanzar petardo', 'use', 'Hace mucho ruido en tu zona o una vecina, 1 acción', slot)
         : null),
       MISSIONS[state.mission].barricade ? aim('door', 'Tapiar puerta', 'barricade', 'Gasta una herramienta que lleves. Sin zombis, 1 acción') : null,
       MISSIONS[state.mission].neutralize && zone.spawn ? simple('spawn', 'Cerrar entrada', 'neutralize', 'Sin zombis en la zona, 1 acción') : null,
