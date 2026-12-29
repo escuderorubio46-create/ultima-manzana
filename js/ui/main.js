@@ -1,3 +1,4 @@
+import { nextUp, freeOrder } from '../engine/order.js';
 import { fallen, strike } from './anim.js';
 import { h } from './dom.js';
 import { createHost, resumeHost } from '../net/host.js';
@@ -108,9 +109,12 @@ function render() {
   }
   const mine = state.survivors.filter(s => s.ownerId === you);
   const active = mine.find(s => s.id === state.activeSurvivor);
+  const next = state.phase === 'players' && !state.result ? nextUp(state) : null;
   if (active) ui.selected = active.id;
+  else if (!freeOrder(state) && next?.ownerId === you && ui.turnOf !== next.id) Object.assign(ui, { selected: next.id, mode: null });
   else if (!mine.some(s => s.id === ui.selected && !s.done)) ui.selected = (mine.find(s => !s.done) || mine[0])?.id ?? null;
 
+  ui.turnOf = next?.id;
   // Las sugerencias caducan con la decisión.
   const asking = state.pending ? `${state.pending.kind}-${state.pending.options.join()}-${state.pending.count}` : '';
   if (asking !== ui.hintsFor) Object.assign(ui, { hints: {}, hintsFor: asking });
@@ -140,6 +144,7 @@ function render() {
     h('aside', { class: 'sheet' }, h('div', { class: 'sheet-scroll' }, renderSide(view, ui, { send, setUi, suggest: o => session.suggest(o) })), log),
   ));
   glide(map, old);
+  root.querySelector('.rail .ahora')?.scrollIntoView({ block: 'nearest' });
   fallen(map, before);
   // Cada tirada se anima una sola vez; la primera que se recibe ya había pasado.
   const roll = state.lastRoll;

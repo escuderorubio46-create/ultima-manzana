@@ -6,6 +6,7 @@ import { h } from './dom.js';
 import { SURVIVORS, SKILLS, SKILL_HELP, MISSIONS, WEAPONS, ITEMS, ZOMBIES, DANGER, THRESHOLDS, SIDE, cardName, maxWounds } from '../engine/content.js';
 import { dangerLevel } from '../engine/spawn.js';
 import { deciderId } from '../engine/game.js';
+import { turnOrder, nextUp, freeOrder } from '../engine/order.js';
 import { label, carOf } from '../engine/survivor.js';
 import { icon } from './art.js';
 import { guideButton } from './guide.js';
@@ -37,7 +38,7 @@ export function renderTop(view, ui, { setUi, replay }) {
   const current = state.players[state.turn];
   const level = dangerLevel(state);
   const mission = MISSIONS[state.mission];
-  const xp = Math.max(...state.survivors.map(s => s.xp)), top = THRESHOLDS.red + 6;
+  const xp = Math.max(...state.survivors.map(s => s.xp)), next = DANGER[DANGER.indexOf(level) + 1];
   const myTurn = current.id === you && !state.pending && !state.result;
   return [
     h('div', { class: 'ronda' }, h('small', {}, 'Ronda'), h('b', {}, String(state.round)), h('small', {}, view.code)),
@@ -48,10 +49,16 @@ export function renderTop(view, ui, { setUi, replay }) {
       mission.escape && mission.count && (mission.crates ? state.crates : state.collected) >= mission.count ? h('b', { class: 'fase' }, 'Fase 2: ¡todos a la salida!') : null,
       state.side ? h('small', { class: 'secundario' }, `${state.side.done ? '✔' : 'Extra:'} ${SIDE[state.side.key]}`) : null),
     h('div', { class: 'peligro' },
-      h('div', {}, h('b', {}, `Peligro ${DANGER_NAME[level]}`), h('span', {}, `${xp} puntos`)),
-      h('div', { class: 'track' },
-        DANGER.map((d, i) => h('span', { class: `seg ${d}`, style: `flex:${(THRESHOLDS[DANGER[i + 1]] ?? top) - THRESHOLDS[d]}` }, String(THRESHOLDS[d]))),
-        h('i', { style: `left:${Math.min(100, xp / top * 100)}%` }))),
+      h('div', { class: 'cuenta' }, h('b', {}, String(xp)), h('small', {}, xp === 1 ? 'punto' : 'puntos')),
+      h('div', { class: 'nivel' },
+        h('span', {}, 'Peligro ', h('b', { class: level }, DANGER_NAME[level])),
+        // Cuatro tramos iguales: cada uno se llena desde su umbral hasta el siguiente.
+        h('div', { class: 'tramos' }, DANGER.map((d, i) => {
+          const from = THRESHOLDS[d], to = THRESHOLDS[DANGER[i + 1]] ?? from;
+          const full = to > from ? Math.max(0, Math.min(1, (xp - from) / (to - from))) : Number(xp >= from);
+          return h('i', { class: d, style: `--lleno:${Math.round(full * 100)}%` });
+        })),
+        h('small', {}, next ? `${THRESHOLDS[next] - xp} para ${DANGER_NAME[next].toLowerCase()}` : 'Peligro máximo'))),
     h('div', { class: myTurn ? 'placa mine' : 'placa' }, state.result ? (state.result === 'won' ? '¡Victoria!' : 'Derrota') : myTurn ? '¡Te toca!' : `Turno de ${current.name}`),
     h('div', { class: 'utiles' },
       h('button', { class: 'intencion', 'aria-pressed': String(!!ui.intent), title: 'Ver hacia dónde irán los zombis. Clic derecho en una zona para señalarla a todos.', onclick: () => setUi({ intent: !ui.intent }) }, ui.intent ? 'Ocultar rutas' : 'Ver rutas'),
@@ -137,8 +144,8 @@ export function renderSide(view, ui, handlers) {
       companionsOf(state, me.id).map(c => h('div', { class: 'acompanante' }, icon(c.id, 36),
         h('span', {}, `${def(c.id).name} te acompaña: ${SKILLS[def(c.id).skill]}`))),
       me.tools ? h('div', { class: 'acompanante' }, icon('tools', 36), h('span', {}, `Herramientas: ${me.tools}. Cada puerta rota gasta una.`)) : null,
-      myTurn && !me.done ? actions(view, me, ui, handlers)
-        : [h('div', { class: 'espera' }, me.escaped ? `${def(me.id).name} está a salvo` : me.done ? `${def(me.id).name} ya ha actuado` : state.result ? 'Partida terminada' : state.pending ? 'Esperando una decisión' : `Juega ${current.name}`), ...equipo(me)])
+      myTurn && !me.done && (freeOrder(state) || nextUp(state)?.id === me.id) ? actions(view, me, ui, handlers)
+        : [h('div', { class: 'espera' }, me.escaped ? `${def(me.id).name} está a salvo` : me.done ? `${def(me.id).name} ya ha actuado` : state.result ? 'Partida terminada' : state.pending ? 'Esperando una decisión' : myTurn ? `Ahora le toca a ${def(nextUp(state).id).name}` : `Juega ${current.name}`), ...equipo(me)])
       : h('div', { class: 'ficha espera' }, 'No llevas supervivientes'),
   ];
 }
@@ -294,17 +301,26 @@ function inventory(state, me, ui, send, setUi) {
 // Tira del equipo: una ficha de cartón por superviviente.
 export function renderCards(view, ui, { setUi, reassign }) {
   const { state, you } = view;
-  return state.survivors.map(s => {
+  // La lista va en el orden en que actúan; quien está en ello se despliega con sus armas.
+  const order = turnOrder(state);
+  const moving = !state.result && state.phase === 'players' ? nextUp(state)?.id : null;
+  return [...order, ...state.survivors.filter(s => !order.includes(s))].map((s, i) => {
     const d = def(s.id);
     const owner = state.players.find(p => p.id === s.ownerId);
     const away = view.players.find(p => p.id === s.ownerId)?.connected === false;
-    const cls = ['tok', s.ownerId === you && 'mine', ui.selected === s.id && 'sel', state.activeSurvivor === s.id && 'activa', s.done && 'hecho'].filter(Boolean).join(' ');
-    return h('div', { class: cls, style: `--c:${COLORS[s.id]}`, title: `${d.name}, ${d.job}: ${s.skills.map(k => SKILLS[k]).join(', ')}`,
+    const cls = ['tok', s.ownerId === you && 'mine', ui.selected === s.id && 'sel', state.activeSurvivor === s.id && 'activa', s.done && 'hecho', moving === s.id && 'ahora'].filter(Boolean).join(' ');
+    return h('div', { class: cls, 'data-turno': i + 1, style: `--c:${COLORS[s.id]}`, title: `${d.name}, ${d.job}: ${s.skills.map(k => SKILLS[k]).join(', ')}`,
       onclick: s.ownerId === you ? () => setUi({ selected: s.id, mode: null }) : null },
       icon(s.id, 52),
       h('div', {}, h('b', {}, d.name), h('small', {}, away ? `${owner.name} (caído)` : owner.name), hearts(s),
         companionsOf(state, s.id).length ? h('small', {}, `Con ${companionsOf(state, s.id).map(c => def(c.id).name).join(' y ')}`) : null,
         h('div', { class: 'gear' }, [...s.hands, ...s.backpack].map((c, i) => h('span', { class: i < s.hands.length ? 'slot hand' : 'slot', title: cardName(c.key) }, icon(c.key, 18))))),
+      moving === s.id ? h('div', { class: 'armas' }, s.hands.map(c => {
+        const w = WEAPONS[c.key];
+        return h('div', { class: c.spent ? 'arma gastada' : 'arma', title: cardTip(c.key) }, icon(c.key, 40), h('b', {}, cardName(c.key)),
+          h('small', {}, w ? `${w.dice} dado(s) · ${w.acc}+ · daño ${w.dmg}` : ITEMS[c.key]?.text || ''));
+      })) : null,
+      h('i', { class: 'turno-n', title: 'Orden de juego' }, String(i + 1)),
       s.done ? h('span', { class: 'sello' }, s.escaped ? 'A salvo' : 'Hecho') : null,
       you === 'p1' ? h('select', { title: 'Pasar a otro jugador', onclick: e => e.stopPropagation(), onchange: e => e.target.value && reassign(s.id, e.target.value) },
         h('option', { value: '' }, '⇄'), view.players.filter(p => p.connected && p.id !== s.ownerId).map(p => h('option', { value: p.id }, p.name))) : null,

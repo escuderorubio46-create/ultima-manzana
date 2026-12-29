@@ -25,6 +25,7 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
   const svg = svgEl('svg', { viewBox: `-4 -4 ${board.cols * SIZE + 8} ${board.rows * SIZE + 8}` });
   const add = (tag, attrs, text) => svg.appendChild(svgEl(tag, attrs, text));
   const deco = decorate(board);
+  const tokens = svgEl('g');
   for (const z of Object.values(board.zones)) {
     const x = z.x * SIZE, y = z.y * SIZE;
     const rect = add('rect', { x: x + 1, y: y + 1, width: SIZE - 2, height: SIZE - 2,
@@ -75,14 +76,6 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
     text(14, 11, label(z.id), 8, '#ffffff66');
     shape('rect', { x: 0.5, y: 0.5, width: SIZE - 1, height: SIZE - 1, fill: 'none', stroke: '#ffffff1f', 'stroke-width': 1 });
     const HUE = { blue: '#4f9dff', green: '#5fdc6a' };
-    const car = state.cars.find(q => q.zone === z.id);
-    if (car) {
-      const body = scene.appendChild(svgEl('g', deco.get(z.id)?.vertical ? { transform: `rotate(90 ${SIZE / 2} ${SIZE / 2})` } : {}));
-      body.appendChild(sprite(car.type, 7, 7, 76));
-      if (car.crate) art('crate', SIZE - 30, 6, 24, 'Caja de armas en el maletero');
-      add('rect', { x: x + 12, y: y + SIZE - 16, width: SIZE - 24, height: 14, rx: 7, fill: '#0b0d10cc', 'pointer-events': 'none' });
-      text(SIZE / 2, SIZE - 9, `${car.type === 'police' ? 'Policía' : 'Deportivo'} ${car.riders.length}/4`, 9, '#fff');
-    }
     if (z.spawn) {
       // Marca discreta en la boca de la calle: una flecha pequeña hacia dentro con su número.
       const idle = z.color && !state.activeColors.includes(z.color);
@@ -114,18 +107,18 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       const figure = sprite(zombie.variant || zombie.type, cx - size / 2, cy - size / 2, size);
       figure.prepend(svgEl('title', {}, zombieName(zombie)));
       if (legal.has(z.id)) figure.setAttribute('pointer-events', 'none');
-      const mover = svg.appendChild(svgEl('g', { 'data-id': zombie.id, 'data-x': cx, 'data-y': cy }));
+      const mover = tokens.appendChild(svgEl('g', { 'data-id': zombie.id, 'data-x': cx, 'data-y': cy }));
       mover.append(base, figure);
     });
     // Con muchos zombis, el total a la vista: salir de ahí cuesta una acción por cada uno.
     if (horde.length > 4) {
-      add('rect', { x: x + SIZE - 30, y: y + SIZE - 17, width: 28, height: 15, rx: 3, fill: '#a8201a', stroke: '#120f0d', 'pointer-events': 'none' });
-      add('text', { x: x + SIZE - 16, y: y + SIZE - 6, 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle', fill: '#fff', 'pointer-events': 'none' }, `×${horde.length}`);
+      tokens.appendChild(svgEl('rect', { x: x + SIZE - 30, y: y + SIZE - 17, width: 28, height: 15, rx: 3, fill: '#a8201a', stroke: '#120f0d', 'pointer-events': 'none' }));
+      tokens.appendChild(svgEl('text', { x: x + SIZE - 16, y: y + SIZE - 6, 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle', fill: '#fff', 'pointer-events': 'none' }, `×${horde.length}`));
     }
     // Fichas separadas: cada retrato recortado en círculo, con su anillo y su sombra.
     state.survivors.filter(s => s.zone === z.id && !s.escaped).forEach((s, i) => {
       const cx = x + 17 + (i % 3) * 28, cy = y + 52 + Math.floor(i / 3) * 26, on = state.activeSurvivor === s.id;
-      const mover = svg.appendChild(svgEl('g', { 'data-id': s.id, 'data-x': cx, 'data-y': cy }));
+      const mover = tokens.appendChild(svgEl('g', { 'data-id': s.id, 'data-x': cx, 'data-y': cy }));
       mover.appendChild(svgEl('circle', { cx, cy: cy + 2, r: 13, fill: '#000', opacity: 0.55, 'pointer-events': 'none' }));
       add('clipPath', { id: `token-${s.id}` }).appendChild(svgEl('circle', { cx, cy, r: 12 }));
       const token = mover.appendChild(svgEl('g', { 'clip-path': `url(#token-${s.id})` }));
@@ -147,6 +140,26 @@ export function renderBoard(container, state, legal, onPick, { intent = null, ma
       });
     });
   }
+  // Coches: fuera de las zonas para poder deslizarse; si coinciden dos, se apartan un poco.
+  const cars = svg.appendChild(svgEl('g', { 'pointer-events': 'none' }));
+  for (const car of state.cars) {
+    const z = board.zones[car.zone];
+    const street = (dx, dy) => board.zones[`${z.x + dx},${z.y + dy}`]?.kind === 'street';
+    const vertical = (street(0, -1) || street(0, 1)) && !(street(-1, 0) || street(1, 0));
+    const shared = state.cars.filter(q => q.zone === car.zone);
+    const shift = shared.length > 1 ? shared.indexOf(car) * 34 - 17 : 0;
+    const x = z.x * SIZE + (vertical ? shift : 0), y = z.y * SIZE + (vertical ? 0 : shift);
+    const mover = cars.appendChild(svgEl('g', { 'data-id': car.id, 'data-x': x, 'data-y': y }));
+    const place = mover.appendChild(svgEl('g', { transform: `translate(${x} ${y})` }));
+    place.appendChild(svgEl('g', vertical ? { transform: `rotate(90 ${SIZE / 2} ${SIZE / 2})` } : {})).appendChild(sprite(car.type, 7, 7, 76));
+    if (car.crate) place.appendChild(drawing('crate', { x: SIZE - 30, y: 6, width: 24, height: 24, overflow: 'visible' }))
+      .prepend(svgEl('title', {}, 'Caja de armas en el maletero'));
+    place.appendChild(svgEl('rect', { x: 12, y: SIZE - 16, width: SIZE - 24, height: 14, rx: 7, fill: '#0b0d10cc' }));
+    place.appendChild(svgEl('text', { x: SIZE / 2, y: SIZE - 6, 'font-size': 9, fill: '#fff', 'text-anchor': 'middle' },
+      `${car.type === 'police' ? 'Policía' : 'Deportivo'} ${car.riders.length}/4`));
+  }
+  // Fichas y avisos, siempre por encima de los coches.
+  svg.appendChild(tokens);
   // Pasos de cebra sobre el límite entre zonas.
   for (const c of crossings(board)) {
     for (let k = 0; k < 6; k++) {

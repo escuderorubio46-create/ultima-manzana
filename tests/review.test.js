@@ -10,14 +10,21 @@ import { createHost } from '../js/net/host.js';
 import { joinRoom } from '../js/net/guest.js';
 
 const get = (s, id) => s.survivors.find(v => v.id === id);
-const passP1 = s => ['vera', 'lola'].forEach(id => assert.ok(applyAction(s, 'p1', { type: 'pass', survivorId: id }, fixedRng()).ok));
-
+// Los jugadores se alternan: se pasa por orden hasta que los dos del primero han actuado.
+const passP1 = s => {
+  while (['vera', 'lola'].some(id => !get(s, id).done)) {
+    const v = nextUp(s);
+    assert.ok(applyAction(s, v.ownerId, { type: 'pass', survivorId: v.id }, fixedRng()).ok);
+  }
+};
+import { nextUp } from '../js/engine/order.js';
 test('reasignar todos los supervivientes del turno no congela', () => {
   const s = stateWith({ map: '....', nPlayers: 4 });
   passP1(s);
   reassign(s, 'bruno', 'p1', fixedRng()); reassign(s, 'iker', 'p1', fixedRng());
   const who = s.players[s.turn].id;
-  const v = s.survivors.find(x => x.ownerId === who && !x.done);
+  const v = nextUp(s);
+  assert.equal(v.ownerId, who);
   assert.ok(applyAction(s, who, { type: 'noise', survivorId: v.id }, fixedRng()).ok);
 });
 test('reasignar el superviviente activo pasa el turno al nuevo dueño', () => {

@@ -57,13 +57,17 @@ function flash(node, ms) {
   setTimeout(() => node.remove(), ms);
 }
 
+// Los aciertos son siempre los dados más altos.
+const faces = (rolls, hits) => h('div', { class: 'dice' },
+  [...rolls].sort((a, b) => b - a).map((n, i) => h('span', { class: i < hits ? 'die hit' : 'die' }, String(n))));
+const outcome = ({ killed, hits }, need) => h('div', {}, killed.length ? `Cae: ${killed.join(', ')}` : hits ? 'Aciertos sin bajas' : `Fallo${need ? ` (hacía falta ${need}+)` : ''}`);
+
 function dice(roll) {
-  // Los aciertos son siempre los dados más altos.
-  const sorted = [...roll.rolls].sort((a, b) => b - a);
   return h('div', { class: 'fx-roll' },
     h('div', {}, `${roll.who} · ${roll.weapon}`),
-    h('div', { class: 'dice' }, sorted.map((n, i) => h('span', { class: i < roll.hits ? 'die hit' : 'die' }, String(n)))),
-    h('div', {}, roll.killed.length ? `Cae: ${roll.killed.join(', ')}` : roll.hits ? 'Aciertos sin bajas' : `Fallo${roll.need ? ` (hacía falta ${roll.need}+)` : ''}`),
+    // El atropello tira por cada zona: los aciertos de una no sirven en la otra.
+    roll.zones?.length ? roll.zones.map(z => h('div', { class: 'tramo' }, h('b', {}, label(z.zone)), faces(z.rolls, z.hits), outcome(z, roll.need)))
+      : [faces(roll.rolls, roll.hits), outcome(roll, roll.need)],
     roll.friendly.length ? h('div', { class: 'bad' }, `¡Herido: ${roll.friendly.join(', ')}!`) : null);
 }
 

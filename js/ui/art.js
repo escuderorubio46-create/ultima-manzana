@@ -15,57 +15,10 @@ const person = (shirt, ...extra) => [
 const DEAD = '#8fbf5a';
 const eyes = (y, dx = 2.3) => [circle(12 - dx, y, 1.3, '#fff4a3'), circle(12 + dx, y, 1.3, '#fff4a3')];
 
-// Recortada en estilo pegatina, como las demás armas: reborde blanco, dos cañones cortos y culata serrada.
-const SAWEDOFF = (() => {
-  const top = 'M8 8.8 L23.8 8.8 L23.8 10.9 L8 10.9 Z', under = 'M8 10.9 L23.8 10.9 L23.8 13 L8 13 Z';
-  const stock = 'M8.6 9 C6 9.2 3 11.4 0.4 15.4 L3 18.6 C4.8 16 7 14.4 10.4 13.6 Z';
-  const forend = 'M13.6 13 L19.8 13 C19.8 14.4 19 15.2 17.6 15.2 L15 15.2 C14.1 14.8 13.6 14 13.6 13 Z';
-  const tilt = ([tag, props]) => [tag, { ...props, transform: 'rotate(-28 12 12)' }];
-  return [
-    ...[top, under, stock, forend].map(d => path(d, '#fff', '#fff', 3)),
-    path(stock, '#b06a30'), line('M2.6 15.8 C4.4 13.6 6 12.2 7.8 11.6', '#dc9a5c', 0.9),
-    path(top, '#c3ccd8', INK, 1.1), path(under, '#8792a3', INK, 1.1),
-    path('M8 8.6 L11.6 8.6 L11.6 13.8 L8 13.8 Z', '#4a515c', INK, 1.1), path(forend, '#8a5126', INK, 1.1),
-    line('M22.6 9 L22.6 12.8', INK, 1), line('M8.6 14.2 C8.4 17.2 12.4 17 12 13.9', INK, 1.1),
-    line('M10.2 14 L9.8 15.6', INK, 0.9),
-  ].map(tilt);
-})();
-
-// Katana en el mismo estilo de pegatina: hoja curva, guarda dorada y empuñadura trenzada.
-const KATANA = (() => {
-  const blade = 'M8.2 14.4 C13 10.8 17.4 6.6 22.6 1.4 C21.8 6.4 16.6 12.6 10 16.6 Z';
-  const grip = 'M7.4 14.6 L9.8 17 L3.8 23 L1.4 20.6 Z';
-  return [
-    path(blade, '#fff', '#fff', 3), path(grip, '#fff', '#fff', 3), line('M6 12.6 L11.8 18.4', '#fff', 4),
-    path(blade, '#dfe6ee', INK, 1.1), line('M9.6 15 C14.2 11.6 18 8 20.8 4.4', '#98a4b3', 0.9),
-    path(grip, '#2a2a31', INK, 1.1), line('M6.4 16.4 L7.8 19 M5 17.8 L6.4 20.4 M3.4 19.4 L4.8 22', '#c8382e', 0.9),
-    line('M6 12.6 L11.8 18.4', INK, 3), line('M6 12.6 L11.8 18.4', '#e0b32a', 1.6),
-  ];
-})();
-
-// Cartas nuevas, con el mismo reborde blanco de pegatina.
-const sticker = (...parts) => [...parts.map(([tag, p]) => [tag, { ...p, fill: p.fill === 'none' ? 'none' : '#fff', stroke: '#fff', 'stroke-width': Number(p['stroke-width']) + 2.4 }]), ...parts];
-
 export const ART = {
-  boots: sticker(path('M4 9 L10 8 L12 13 L20 15 C23 16 22.5 19 21 19 L4 19 Z', '#d9534f'), line('M4 17 L21.5 17', '#f4f1e8', 1.8), line('M9 11 L12 10 M10.5 13 L13.5 12', INK, 1.1)),
-  smoke: sticker(rect(8, 9, 9, 13, '#59606b', 2), rect(10, 6, 5, 3, '#c4cbd4'), path('M9 6 C3 6 3 1 8 2 C10 -1 16 0 15 4 C20 2 22 8 16 6 Z', '#e8e6e1'), line('M8 14 L17 14', '#f2d24b', 2)),
-  binoculars: sticker(rect(2, 9, 8, 12, '#3a3f47', 3), rect(14, 9, 8, 12, '#3a3f47', 3), rect(9, 11, 6, 4, '#59606b'), rect(4, 4, 5, 5, '#59606b'), rect(15, 4, 5, 5, '#59606b'), circle(6, 18, 2, '#6fb3ff'), circle(18, 18, 2, '#6fb3ff')),
-  bandage: sticker(path('M3 16 L16 3 C19 1 23 5 21 8 L8 21 C5 23 1 19 3 16 Z', '#f1c7a0'), path('M9 12 L12 9 L15 12 L12 15 Z', '#f4f1e8'), circle(17, 6.5, 0.7, INK, 'none'), circle(7, 17, 0.7, INK, 'none')),
-  oil: sticker(path('M4 10 L16 10 L16 22 L4 22 Z', '#e0b32a'), path('M7 10 L7 6 L13 6 L13 10 Z', '#8792a3'), line('M10 6 L22 2', '#8792a3', 2), path('M21 6 C23 9 23 11 21 11 C19 11 19 9 21 6 Z', '#b06a30')),
-  lockpick: sticker(circle(7, 17, 4.5, '#8a6d2f'), circle(7, 17, 1.6, '#f4f1e8'), line('M10 14 L20 4 L22 6', '#c4cbd4', 2.2), line('M16 8 L19 11 M13.5 10.5 L16 13', '#c4cbd4', 1.8)),
-  spear: sticker(line('M3 21 L17 7', '#8a6a43', 2.6), path('M15 5 L22.5 1.5 L19 9 Z', '#dfe6ee'), line('M13.5 9 L15 10.5', '#c8382e', 1.8)),
-  hammer: sticker(line('M4 21 L14 11', '#b06a30', 3), path('M10 5 L14.5 1.5 L22 9 L18.5 13 Z', '#8792a3')),
-  flaregun: sticker(path('M3 8 L19 8 L21 6.5 L22.5 11 L19 13 L12 13 L10.5 21 L5.5 21 L7.5 13 L3 13 Z', '#e8662c'), line('M12 14 C14 17 11 18 10.5 16', INK, 1.1), circle(21, 4, 2, '#ffd23f')),
-  vest: sticker(path('M5 3 L9 3 C10 6 14 6 15 3 L19 3 L20 9 L18 10 L18 22 L6 22 L6 10 L4 9 Z', '#4a6b52'), line('M12 7 L12 22 M8 14 L10 14 M14 14 L16 14', INK, 1.1)),
-  syringe: sticker(path('M7 13 L15 5 L19 9 L11 17 Z', '#bfe6f2'), line('M9 15 L3 21', '#8792a3', 1.6), line('M15 2.5 L21.5 9 M18.5 5.5 L22 2', INK, 2)),
-  whistle: sticker(path('M2 8 L14 8 C22 8 23 19 15 20 C10 20 8 17 8.5 13 L2 13 Z', '#e0b32a'), circle(15, 14, 2.4, '#8a6d2f'), line('M14 8 L14 4', INK, 1.4)),
   gael: person('#d9602f', path('M6 5 C7 1 17 1 18 5 L21 6 L6 6 Z', '#2f6fb0')),
   luna: person('#8a5ad9', path('M6 9 C5 1 19 1 18 9 C16 5 8 5 6 9 Z', '#5a3418'), circle(5.5, 9, 2, '#5a3418'), circle(18.5, 9, 2, '#5a3418')),
-  katana: KATANA,
-  sawedoff: SAWEDOFF, cannon: SAWEDOFF,
   luck: [rect(3, 3, 18, 18, '#f4f1e8', 4), ...[[8, 8], [16, 8], [12, 12], [8, 16], [16, 16]].map(([x, y]) => circle(x, y, 1.7, INK, 'none'))],
-  ammo: [rect(3, 9, 18, 12, '#8a6d2f', 2), rect(6, 3, 3, 8, '#e0b84c', 1.5), rect(10.5, 3, 3, 8, '#e0b84c', 1.5), rect(15, 3, 3, 8, '#e0b84c', 1.5)],
-  shells: [rect(3, 13, 18, 8, '#4d5a2f', 2), rect(5, 3, 4, 11, '#c8382e', 1.5), rect(10, 3, 4, 11, '#c8382e', 1.5), rect(15, 3, 4, 11, '#c8382e', 1.5)],
   objective: [rect(3, 3, 18, 18, '#b3261e', 3), line('M8 8 L16 16 M16 8 L8 16', '#fff4dc', 3.5)],
   sara: person('#2bb3ac', path('M7 6 C7 2 17 2 17 6 Z', '#ffffff'), line('M12 15 L12 21 M9 18 L15 18', '#ffffff', 1.8)),
   omar: person('#7a4a2b', line('M9 11 L15 11', '#3b2a1d', 2), path('M8 4 C10 1 14 1 16 4 Z', '#e0a070')),
@@ -179,10 +132,17 @@ export const ICON_CELLS = Object.fromEntries([
   ...grid('iconos2', 4, 3, ['machete', 'shovel', 'crossbow', 'revolver',
     'nailgun', 'medkit', 'firecracker', 'energy',
     'part', 'civilian', 'nest', 'kills']),
+  ...grid('iconos3', 4, 4, ['katana', 'sawedoff', 'cannon', 'spear',
+    'hammer', 'flaregun', 'mazo', 'cutter',
+    'golden', 'militar', 'heavy', 'twins',
+    'auto', 'harpoon', 'ammo', 'shells']),
+  ...grid('iconos4', 3, 3, ['vest', 'syringe', 'whistle',
+    'boots', 'smoke', 'binoculars',
+    'bandage', 'oil', 'lockpick']),
 ]);
 
-// Las armas de caja usan el dibujo de su pariente.
-const ALIAS = { tools: 'part', mazo: 'crowbar', cutter: 'chainsaw', golden: 'machete', militar: 'rifle', heavy: 'smg', twins: 'pistol', auto: 'shotgun', harpoon: 'rifle' };
+// Las herramientas del refugio usan el dibujo de las piezas.
+const ALIAS = { tools: 'part' };
 for (const [key, like] of Object.entries(ALIAS)) ICON_CELLS[key] = ICON_CELLS[like];
 
 export function drawing(key, attrs = {}) {

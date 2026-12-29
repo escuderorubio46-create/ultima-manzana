@@ -23,12 +23,17 @@
 .meta, .pa { display:flex; gap:5px; }
 .meta i { width:18px; height:18px; border:2px solid var(--tinta); background:var(--papel); transform:rotate(45deg); }
 .meta i.on { background:var(--sangre); }
-.peligro { width:270px; flex:none; background:var(--noche); color:var(--papel); padding:6px 10px; }
-.peligro > div:first-child { display:flex; justify-content:space-between; text-transform:uppercase; font-size:13px; }
-.mesa .track { height:22px; margin:6px 0 0; border:2px solid var(--tinta); border-radius:0; }
-.mesa .seg { border-radius:0; font-size:10px; line-height:18px; padding-left:3px; color:var(--tinta); overflow:hidden; }
-.mesa .seg.blue { background:#5b8fa8; } .mesa .seg.yellow { background:var(--vineta); } .mesa .seg.orange { background:var(--geranio); } .mesa .seg.red { background:var(--sangre); color:var(--papel); }
-.mesa .track i { top:-6px; height:30px; width:6px; margin-left:-3px; background:var(--papel); border:2px solid var(--tinta); border-radius:0; box-shadow:none; }
+.peligro { width:270px; flex:none; background:var(--noche); color:var(--papel); padding:5px 10px; display:flex; align-items:center; gap:10px; }
+.cuenta { display:flex; flex-direction:column; align-items:center; min-width:52px; line-height:1; }
+.cuenta b { font:34px var(--titulo); color:var(--vineta); }
+.cuenta small, .nivel small { font-size:11px; }
+.nivel { flex:1; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.nivel span { font-size:13px; white-space:nowrap; }
+.nivel span b { font:15px var(--titulo); font-weight:400; }
+.nivel b.blue { color:#7fc0e0; } .nivel b.yellow { color:var(--vineta); } .nivel b.orange { color:#f08048; } .nivel b.red { color:#ff6a5a; }
+.tramos { display:flex; gap:3px; }
+.tramos i { flex:1; height:12px; border:2px solid var(--tinta); border-radius:2px; --c:#5b8fa8; background:linear-gradient(90deg, var(--c) var(--lleno), #ffffff1c var(--lleno)); box-shadow:inset 0 -3px 0 var(--c); }
+.tramos i.yellow { --c:#f2c45a; } .tramos i.orange { --c:#d9602f; } .tramos i.red { --c:#c4372d; }
 .placa { width:210px; flex:none; display:grid; place-items:center; text-align:center; background:var(--noche2); color:var(--papel); font:22px var(--titulo); text-transform:uppercase; line-height:1.05; padding:4px 8px; }
 .placa.mine { background:var(--sangre); color:#fff4dc; transform:rotate(1deg); }
 .utiles { display:flex; flex-direction:column; gap:2px; justify-content:center; width:104px; flex:none; position:relative; }
@@ -128,7 +133,7 @@
   .ronda { width:146px; } .ronda b { font-size:24px; }
   .vineta { grid-template-columns:auto auto; gap:2px 10px; padding:3px 10px; } .vineta > span:not(.meta) { grid-row:2; grid-column:1 / -1; font-size:11px; }
   .vineta b { font-size:16px; }
-  .peligro { width:220px; } .peligro > div:first-child { font-size:11px; white-space:nowrap; } .mesa .track { height:16px; margin-top:3px; } .mesa .seg { line-height:12px; } .mesa .track i { height:24px; }
+  .peligro { width:230px; } .cuenta b { font-size:28px; }
   .placa { width:150px; font-size:17px; } .utiles { width:82px; }
   .rail { gap:6px; } .tok { min-height:0; gap:6px; } .tok > .icon { width:40px; height:40px; border-width:2px; } .tok .gear { display:none; }
   .ficha { padding:7px; gap:6px; }
@@ -136,7 +141,7 @@
   .mesa .jug { min-height:50px; font-size:11px; } .mesa .jug .icon { width:22px; height:22px; } .jug small { font-size:9px; -webkit-line-clamp:3; }
   .pa i { width:16px; height:16px; }
   .carta.mano .arte { height:32px; } .carta.mano .arte .icon { width:28px; height:28px; }
-  .carta.bolsa .arte { display:none; }
+  .carta.bolsa .arte { height:34px; } .carta.bolsa .arte .icon { width:32px; height:32px; }
   .carta.mano.vacia { min-height:72px; } .carta.bolsa.vacia { min-height:26px; }
   .stats b { font-size:13px; }
 }
@@ -239,3 +244,16 @@
 .tablero > .map { flex:1; min-width:0; }
 .repeticion { position:absolute; left:50%; top:14px; transform:translateX(-50%); z-index:5; display:flex; gap:10px; align-items:center; max-width:94%; padding:7px 12px; background:var(--papel); color:var(--tinta); border:3px solid var(--tinta); border-radius:4px; box-shadow:4px 4px 0 #000a; font-size:13px; }
 .repeticion b { white-space:nowrap; font-family:var(--titulo); font-weight:400; text-transform:uppercase; }
+
+/* Orden de juego y armas de quien está actuando */
+.turno-n { position:absolute; left:2px; top:2px; min-width:16px; padding:0 3px; font:12px var(--titulo); font-style:normal; text-align:center; background:var(--tinta); color:var(--papel); border-radius:3px; }
+.mesa .tok.ahora { flex:none; max-height:none; flex-wrap:wrap; border-color:var(--sangre); box-shadow:0 0 0 2px var(--vineta), 0 0 14px var(--vineta); }
+.tok .armas { display:grid; gap:4px; width:100%; }
+.tok .arma { display:grid; grid-template-columns:40px minmax(0,1fr); column-gap:6px; align-items:center; padding:3px; background:var(--papel2); color:var(--tinta); border:2px solid var(--tinta); border-radius:3px; }
+.tok .arma .icon { grid-row:span 2; width:40px; height:40px; }
+.tok .arma b { font-size:13px; }
+.tok .arma small { opacity:1; }
+.tok .arma.gastada { opacity:.5; }
+
+.fx-roll .tramo { border-top:2px solid var(--tinta); padding-top:4px; margin-top:4px; }
+.fx-roll .tramo .die { width:36px; height:36px; font-size:20px; }

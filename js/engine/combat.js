@@ -255,7 +255,7 @@ export function drive(state, id, path, rng) {
   if (s.actionsLeft < 1) return fail('No quedan acciones suficientes.');
   s.actionsLeft--;
   random = rng;
-  const rolls = [], killed = [], friendly = [], missed = [];
+  const rolls = [], killed = [], friendly = [], missed = [], zones = [], from = car.zone;
   let hits = 0;
   for (const zone of path) {
     car.zone = zone;
@@ -266,9 +266,11 @@ export function drive(state, id, path, rng) {
     const good = thrown.filter(r => r >= CAR_ATTACK.acc).length;
     rolls.push(...thrown);
     hits += good;
-    killed.push(...kill(state, s, zombiesIn(state, zone).sort((a, b) => (hpOf(a) > CAR_ATTACK.dmg) - (hpOf(b) > CAR_ATTACK.dmg) || byPriority(a, b)), good, CAR_ATTACK.dmg));
+    const down = kill(state, s, zombiesIn(state, zone).sort((a, b) => (hpOf(a) > CAR_ATTACK.dmg) - (hpOf(b) > CAR_ATTACK.dmg) || byPriority(a, b)), good, CAR_ATTACK.dmg);
+    killed.push(...down);
+    zones.push({ zone, rolls: thrown, hits: good, killed: down });
     if (good < CAR_ATTACK.dice) missed.push({ zone, misses: CAR_ATTACK.dice - good });
   }
   runOver(state, { survivorId: id, shooter: id, damage: CAR_ATTACK.dmg, car: true }, missed, friendly);
-  return ok({ rolls, hits, need: CAR_ATTACK.acc, killed, friendly });
+  return ok({ rolls, hits, need: CAR_ATTACK.acc, killed, friendly, zones, from });
 }

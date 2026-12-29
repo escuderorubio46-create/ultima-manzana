@@ -10,7 +10,7 @@ Tras el turno de los zombis, el botón **Repetir turno** lo vuelve a enseñar pa
 
 1. El anfitrión abre la web, escribe su nombre y pulsa **Crear sala**.
 2. Los demás abren la misma web, escriben nombre y código y pulsan **Unirse**.
-3. En la sala, cada jugador elige sus personajes (los seis se reparten por igual) y en la partida solo controla esos.
+3. En la sala, cada jugador elige sus personajes (los seis se reparten por igual) y en la partida solo controla esos. Actúan de uno en uno, alternando entre jugadores, en el orden numerado de la izquierda (en solitario, en el orden que quieras).
 4. El anfitrión elige dificultad y misión y empieza.
 
 Si alguien se cae, vuelve a entrar con el mismo nombre. El anfitrión puede retomar la partida desde su navegador.

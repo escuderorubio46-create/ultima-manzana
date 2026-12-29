@@ -5,7 +5,7 @@ import { legalTargets } from '../js/ui/targets.js';
 
 test('carrera: rutas de hasta 3 zonas', () => {
   const s = stateWith({ map: '.....', nPlayers: 6 });
-  s.turn = 3; // Teo es del cuarto jugador
+  s.turn = s.first = 3; // abre el cuarto jugador, dueño de Teo
   const t = legalTargets(s, 'p4', 'teo', 'move');
   assert.deepEqual(t.zones.sort(), ['1,0', '2,0', '3,0']);
   assert.deepEqual(t.paths['3,0'], ['1,0', '2,0', '3,0']);

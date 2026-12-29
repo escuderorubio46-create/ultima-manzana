@@ -9,3 +9,12 @@ test('armas, objetos, acciones y marcas tienen icono ilustrado', () => {
     assert.ok(ICON_CELLS[k] || ART[k], k);
   for (const f of ['iconos.png', 'iconos2.png']) assert.ok(existsSync(new URL(`../img/${f}`, import.meta.url)), f);
 });
+
+test('cada arma y cada objeto tiene su propio dibujo ilustrado, sin repetir', () => {
+  const cells = [...Object.keys(WEAPONS), ...Object.keys(ITEMS)].map(k => {
+    assert.ok(ICON_CELLS[k], `sin dibujo propio: ${k}`);
+    return ICON_CELLS[k].join();
+  });
+  assert.equal(new Set(cells).size, cells.length);
+  for (const f of ['iconos3.png', 'iconos4.png']) assert.ok(existsSync(new URL(`../img/${f}`, import.meta.url)), f);
+});

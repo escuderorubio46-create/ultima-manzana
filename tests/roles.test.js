@@ -21,7 +21,6 @@ test('el resumen del equipo cuenta los papeles, incluidos los que faltan', () =>
 });
 
 test('las dos recortadas usan dibujo propio y no el de la escopeta', () => {
-  assert.equal(ICON_CELLS.cannon, undefined);
-  assert.equal(ICON_CELLS.sawedoff, undefined);
-  assert.equal(ART.cannon, ART.sawedoff);
+  const cells = ['shotgun', 'sawedoff', 'cannon'].map(k => ICON_CELLS[k].join());
+  assert.equal(new Set(cells).size, 3);
 });

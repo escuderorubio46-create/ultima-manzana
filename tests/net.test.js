@@ -67,7 +67,6 @@ test('acción del invitado: el anfitrión decide quién es', async () => {
   guests[0].api.act({ type: 'noise', survivorId: 'bruno' });
   assert.match(guests[0].errors.at(-1), /turno/);
   assert.ok(host.act({ type: 'pass', survivorId: 'vera' }).ok);
-  assert.ok(host.act({ type: 'pass', survivorId: 'lola' }).ok);
   guests[0].api.act({ type: 'noise', survivorId: 'bruno' });
   assert.equal(guests[0].view.state.survivors.find(s => s.id === 'bruno').actionsLeft, 2);
 });

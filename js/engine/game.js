@@ -6,6 +6,7 @@ import * as S from './survivor.js';
 import { use } from './items.js';
 import { melee, ranged, throwMolotov, drive, resolveReroll, resolveFriendly } from './combat.js';
 import { startActivation, runZombiePhase, zombiesBusy, resolveWounds, resolveSplit, taunt } from './zombies.js';
+import { nextUp, freeOrder } from './order.js';
 import { continueSpawn, queueStreetSpawns, spawnBuilding, chooseSkill, skillOptions, dangerLevel } from './spawn.js';
 
 const { ok, fail, label, addLog } = S;
@@ -66,14 +67,16 @@ const TEXT = {
   use: (a, r) => r.did,
   board: () => 'sube al coche',
   unboard: () => 'baja del coche',
-  drive: (a, r) => `conduce hasta ${label(a.path.at(-1))}` + (r.rolls.length ? ` y atropella: ${attackText(r)}` : ''),
+  drive: (a, r) => `conduce hasta ${label(a.path.at(-1))}` + (r.zones.length ? ` y atropella: ${r.zones.map(z => `en ${label(z.zone)}: ${attackText({ ...z, friendly: [] })}`).join('; ')}` : '')
+    + (r.friendly.length ? `, ¡hiere a ${r.friendly.map(who).join(', ')}!` : ''),
   pass: () => 'termina su activación',
 };
 
 // La última tirada queda a la vista de toda la mesa.
 function recordRoll(state, s, action, r, held, to) {
   state.lastRoll = { seq: (state.lastRoll?.seq || 0) + 1, who: nameOf(s.id), weapon: action.type === 'drive' ? 'Coche' : held ? cardName(held) : 'Ataque',
-    from: s.zone, to: to || s.zone, ranged: Boolean(to), rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who) };
+    from: r.from || s.zone, to: to || s.zone, ranged: Boolean(to), rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who),
+    zones: r.zones?.map(z => ({ zone: z.zone, rolls: z.rolls, hits: z.hits, killed: z.killed.map(t => ZOMBIES[t].name) })) };
 }
 
 export function deciderId(state) {
@@ -111,6 +114,7 @@ function run(state, playerId, action, rng) {
   if (!s || s.ownerId !== playerId) return fail('Ese superviviente no es tuyo.');
   if (s.done) return fail('Ese superviviente ya ha actuado.');
   if (state.activeSurvivor && state.activeSurvivor !== s.id) return fail('Termina antes con el superviviente activo.');
+  if (!freeOrder(state) && nextUp(state).id !== s.id) return fail(`Ahora le toca a ${nameOf(nextUp(state).id)}.`);
   if (!Object.hasOwn(ACTIONS, action.type)) return fail('Acción desconocida.');
   if (s.found.length && !['reorganize', 'pass'].includes(action.type)) return fail('Decide antes qué cartas guardas.');
   const held = s.hands[action.slot]?.key;
@@ -236,16 +240,10 @@ function finishTurns(state) {
     state.activeSurvivor = null;
   }
   if (state.activeSurvivor) return true;
-  const n = state.players.length;
-  const start = (state.turn - state.first + n) % n;
-  for (let i = start; i < n; i++) {
-    const turn = (state.first + i) % n;
-    if (state.survivors.some(v => v.ownerId === state.players[turn].id && !v.done)) { state.turn = turn; return true; }
-  }
-  // Un superviviente reasignado a un jugador que ya pasó también debe actuar.
-  const left = state.survivors.find(v => !v.done);
-  if (left) { state.turn = state.players.findIndex(p => p.id === left.ownerId); return true; }
-  return false;
+  const next = nextUp(state);
+  if (!next) return false;
+  state.turn = state.players.findIndex(p => p.id === next.ownerId);
+  return true;
 }
 
 function endRound(state) {
