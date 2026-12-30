@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost, resumeHost } from '../js/net/host.js';
+import { turnOrder } from '../js/engine/order.js';
 import { joinRoom } from '../js/net/guest.js';
 
 function network() {
@@ -62,13 +63,32 @@ test('séptimo jugador y nombre ocupado rechazados', async () => {
 });
 test('acción del invitado: el anfitrión decide quién es', async () => {
   const { host, guests } = await room();
-  // Se reparte hasta que el hacha, y con ella el primer turno, caigan en el anfitrión.
-  for (let i = 0; i < 80; i++) { host.start(config); await tick(); if (!guests[0].view.state.turn && !guests[0].view.state.first) break; }
-  guests[0].api.act({ type: 'noise', survivorId: 'bruno' });
+  // Se reparte hasta que empiece el anfitrión y siga el primer invitado.
+  let order;
+  for (let i = 0; i < 300; i++) {
+    host.start(config); await tick();
+    order = turnOrder(guests[0].view.state);
+    if (order[0].ownerId === 'p1' && order[1].ownerId === 'p2') break;
+  }
+  const [mine, theirs] = order;
+  guests[0].api.act({ type: 'noise', survivorId: theirs.id });
   assert.match(guests[0].errors.at(-1), /turno/);
-  assert.ok(host.act({ type: 'pass', survivorId: 'vera' }).ok);
-  guests[0].api.act({ type: 'noise', survivorId: 'bruno' });
-  assert.equal(guests[0].view.state.survivors.find(s => s.id === 'bruno').actionsLeft, 2);
+  assert.ok(host.act({ type: 'pass', survivorId: mine.id }).ok);
+  guests[0].api.act({ type: 'noise', survivorId: theirs.id });
+  assert.equal(guests[0].view.state.survivors.find(s => s.id === theirs.id).actionsLeft, 2);
+});
+test('cada partida sortea el orden de jugadores y de personajes', async () => {
+  const { host, guests } = await room();
+  const players = new Set(), survivors = new Set();
+  for (let i = 0; i < 40; i++) {
+    host.start(config); await tick();
+    const { state } = guests[0].view;
+    players.add(state.players.map(p => p.id).join());
+    survivors.add(state.survivors.map(s => s.id).join());
+    assert.deepEqual(state.players.map(p => p.id).sort(), ['p1', 'p2', 'p3', 'p4']);
+  }
+  assert.ok(players.size > 3);
+  assert.ok(survivors.size > 3);
 });
 test('reconexión con el mismo nombre recupera supervivientes', async () => {
   const { host, guests, join } = await room();

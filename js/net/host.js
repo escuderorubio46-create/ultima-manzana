@@ -255,7 +255,11 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
       if (campaign) mission = CAMPAIGN[0];
       const board = generateBoard(difficulty, mission, createRng({ seed }));
       room.undo = null;
-      room.state = createState({ difficulty, mission, players: room.players, seed: Math.floor(Math.random() * 2 ** 31), board, team, options, owners: room.picks, campaign: campaign ? { chapter: 0 } : null });
+      // El orden de juego se sortea: ni el de llegada a la sala ni el de la lista de personajes.
+      const lot = createRng({ seed: Math.floor(Math.random() * 2 ** 31) });
+      const players = lot.shuffle([...room.players]);
+      team = lot.shuffle([...(team || SURVIVORS.slice(0, TEAM_SIZE).map(s => s.id))]);
+      room.state = createState({ difficulty, mission, players, seed: Math.floor(Math.random() * 2 ** 31), board, team, options, owners: room.picks, campaign: campaign ? { chapter: 0 } : null });
       publish();
       return { ok: true };
     },
