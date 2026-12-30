@@ -3,6 +3,7 @@ import { fallen, strike } from './anim.js';
 import { h } from './dom.js';
 import { createHost, resumeHost } from '../net/host.js';
 import { joinRoom } from '../net/guest.js';
+import { loadIce } from '../net/ice.js';
 import { localPeerFactory } from '../net/local.js';
 import { renderEntry, renderLobby } from './lobby.js';
 import { renderBoard } from './board.js';
@@ -17,7 +18,8 @@ import { canStray } from '../engine/survivor.js';
 const root = document.getElementById('app');
 const notice = document.getElementById('notice');
 const local = new URLSearchParams(location.search).has('local');
-const peerFactory = local ? localPeerFactory : id => new window.Peer(id);
+let ice, connecting = false;
+const peerFactory = local ? localPeerFactory : id => new window.Peer(id, ice);
 // Cada pestaña del modo local necesita su propio nombre de partida; el guardado es común.
 const storage = localStorage;
 
@@ -170,8 +172,16 @@ function ready() {
   return false;
 }
 
+// Las credenciales caducan: se piden al entrar en la sala, y una sola vez aunque se pulse dos.
+async function online(start) {
+  if (!ready() || connecting) return;
+  connecting = true;
+  if (!local) ice = await loadIce();
+  connecting = false;
+  start();
+}
+
 function host(start) {
-  if (!ready()) return;
   try {
     session = start();
     storage.setItem('um-last', session.code);
@@ -189,11 +199,10 @@ addEventListener('keydown', e => {
 
 applyTextSize();
 renderEntry(root, {
-  create: name => host(() => createHost({ peerFactory, storage, name, onState, onError, onMark })),
-  resume: code => host(() => resumeHost({ peerFactory, storage, code, onState, onError, onMark })),
-  join: (name, code) => {
-    if (!ready()) return;
+  create: name => online(() => host(() => createHost({ peerFactory, storage, name, onState, onError, onMark }))),
+  resume: code => online(() => host(() => resumeHost({ peerFactory, storage, code, onState, onError, onMark }))),
+  join: (name, code) => online(() => {
     session?.leave?.();
     session = joinRoom({ peerFactory, code, name, onState, onError, onMark });
-  },
+  }),
 });
