@@ -14,7 +14,7 @@ export function survivorStats(state) {
   return state.survivors.map(s => {
     const tally = key => state.stats?.[s.id]?.[key] || 0;
     return { id: s.id, player: state.players.find(p => p.id === s.ownerId)?.name || '', xp: s.xp, wounds: s.wounds,
-      kills: tally('kills'), friendly: tally('friendly'), boxes: tally('boxes'), searches: tally('searches') };
+      kills: tally('kills'), boxes: tally('boxes'), searches: tally('searches') };
   }).sort((a, b) => b.kills - a.kills || b.xp - a.xp);
 }
 

@@ -13,7 +13,7 @@ export const STAT_HELP = [
   { name: 'Ruidosa', text: 'Atacar con ella deja ruido y atrae a los zombis.' },
   { name: 'Balas y cartuchos', text: 'Las Balas de sobra o los Cartuchos de sobra dejan repetir la tirada del arma que usa esa munición. La munición no se gasta.' },
   { name: 'Recarga', text: 'Se descarga al disparar y hay que recargarla.' },
-  { name: 'Puntería', text: 'Eliges el blanco y los fallos no hieren a compañeros.' },
+  { name: 'Puntería', text: 'Eliges el blanco.' },
 ];
 
 export function weaponGroups() {
@@ -29,7 +29,7 @@ export function weaponGroups() {
 
 const ITEM_TEXT = {
   flashlight: 'Llevándola, al buscar robas 2 cartas en vez de 1.',
-  molotov: 'Desde la mano se lanza a tu zona o a una vecina a la vista. Hace ruido y elimina todo lo que haya allí, colosos y supervivientes incluidos.',
+  molotov: 'Desde la mano se lanza a tu zona o a una vecina a la vista. Hace ruido y elimina todos los zombis que haya allí, colosos incluidos. No hiere a los vuestros.',
   food: 'Comerla da 2 puntos. En la misión Salida hay que reunir 3.',
   aaahh: 'No es un objeto: al robarlo aparece un zombi en tu zona.',
   medkit: 'Extra. En la mano, 1 acción: cura 1 herida al más herido de tu zona, incluido tú.',

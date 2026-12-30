@@ -4,7 +4,7 @@ import { neighbors, distancesFrom } from './map.js';
 import { getSurvivor } from './state.js';
 import * as S from './survivor.js';
 import { use } from './items.js';
-import { melee, ranged, throwMolotov, drive, resolveReroll, resolveFriendly } from './combat.js';
+import { melee, ranged, throwMolotov, drive, resolveReroll } from './combat.js';
 import { startActivation, runZombiePhase, zombiesBusy, resolveWounds, resolveSplit, taunt } from './zombies.js';
 import { nextUp, freeOrder } from './order.js';
 import { continueSpawn, queueStreetSpawns, spawnBuilding, chooseSkill, skillOptions, dangerLevel } from './spawn.js';
@@ -42,8 +42,7 @@ const ACTIONS = {
 };
 
 const attackText = r => `tira [${r.rolls.join(', ')}], ${r.hits} acierto(s)`
-  + (r.killed.length ? `, cae: ${r.killed.map(t => ZOMBIES[t].name).join(', ')}` : '')
-  + (r.friendly.length ? `, ¡hiere a ${r.friendly.map(who).join(', ')}!` : '');
+  + (r.killed.length ? `, cae: ${r.killed.map(t => ZOMBIES[t].name).join(', ')}` : '');
 
 const TEXT = {
   move: (a) => `va a ${label(a.path.at(-1))}`,
@@ -67,20 +66,19 @@ const TEXT = {
   use: (a, r) => r.did,
   board: () => 'sube al coche',
   unboard: () => 'baja del coche',
-  drive: (a, r) => `conduce hasta ${label(a.path.at(-1))}` + (r.zones.length ? ` y atropella: ${r.zones.map(z => `en ${label(z.zone)}: ${attackText({ ...z, friendly: [] })}`).join('; ')}` : '')
-    + (r.friendly.length ? `, ¡hiere a ${r.friendly.map(who).join(', ')}!` : ''),
+  drive: (a, r) => `conduce hasta ${label(a.path.at(-1))}` + (r.zones.length ? ` y atropella: ${r.zones.map(z => `en ${label(z.zone)}: ${attackText(z)}`).join('; ')}` : ''),
   pass: () => 'termina su activación',
 };
 
 // La última tirada queda a la vista de toda la mesa.
 function recordRoll(state, s, action, r, held, to) {
   state.lastRoll = { seq: (state.lastRoll?.seq || 0) + 1, who: nameOf(s.id), weapon: action.type === 'drive' ? 'Coche' : held ? cardName(held) : 'Ataque',
-    from: r.from || s.zone, to: to || s.zone, ranged: Boolean(to), rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name), friendly: r.friendly.map(who),
+    from: r.from || s.zone, to: to || s.zone, ranged: Boolean(to), rolls: r.rolls, need: r.need, hits: r.hits, killed: r.killed.map(t => ZOMBIES[t].name),
     zones: r.zones?.map(z => ({ zone: z.zone, rolls: z.rolls, hits: z.hits, killed: z.killed.map(t => ZOMBIES[t].name) })) };
 }
 
 export function deciderId(state) {
-  if (['skill', 'reroll', 'friendly'].includes(state.pending?.kind)) {
+  if (['skill', 'reroll'].includes(state.pending?.kind)) {
     const owner = state.players.find(p => p.id === getSurvivor(state, state.pending.ctx.survivorId).ownerId);
     if (owner?.connected) return owner.id;
   }
@@ -142,11 +140,11 @@ function resolve(state, player, choice, rng) {
   const p = state.pending;
   if (!p) return fail('No hay nada que decidir.');
   if (deciderId(state) !== player.id) return fail('No te toca decidir.');
-  const apply = { wounds: resolveWounds, split: resolveSplit, skill: chooseSkill, reroll: resolveReroll, friendly: resolveFriendly }[p.kind];
+  const apply = { wounds: resolveWounds, split: resolveSplit, skill: chooseSkill, reroll: resolveReroll }[p.kind];
   const done = apply(state, choice, rng);
   if (!done) return fail('Opción no válida.');
   const shown = p.kind === 'wounds' ? `la herida para ${who(choice)}` : p.kind === 'split' ? `el zombi va a ${label(choice)}`
-    : p.kind === 'friendly' ? `el fallo alcanza a ${who(choice)}` : p.kind === 'skill' ? SKILLS[choice] : choice === 'keep' ? 'se queda la tirada' : 'repite la tirada';
+    : p.kind === 'skill' ? SKILLS[choice] : choice === 'keep' ? 'se queda la tirada' : 'repite la tirada';
   addLog(state, player.name, `Decide: ${shown}.`);
   if (p.kind === 'reroll') {
     const s = getSurvivor(state, p.ctx.survivorId);

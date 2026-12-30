@@ -1,7 +1,7 @@
 import { WEAPONS, ZOMBIES, hpOf, maxWounds } from './content.js';
 import { getSurvivor } from './state.js';
 import { visibleZones } from './vision.js';
-import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff, exposed, loseCompanion, companionsOf, discard } from './survivor.js';
+import { ok, fail, hasSkill, zombiesIn, addNoise, gainXp, carOf, hasItem, sniff, discard } from './survivor.js';
 import { neighbors } from './map.js';
 
 // El azar de la acción en curso, para lo que se roba al matar.
@@ -71,14 +71,11 @@ function settleRoll(state, ctx, rng) {
   const hits = ctx.rolls.filter(r => r >= ctx.accuracy).length;
   const zone = ctx.ranged ? ctx.zone : getSurvivor(state, ctx.survivorId).zone;
   const wanted = zombiesIn(state, zone).filter(z => hpOf(z) <= ctx.damage).length;
-  const shooter = getSurvivor(state, ctx.survivorId);
-  const risk = ctx.ranged && !ctx.sniper && !hasSkill(shooter, 'steadyHand')
-    && exposed(state, ctx.survivorId, zone).length > 0;
-  // Si ya cae todo lo que puede caer y no hay a quién herir, no se pregunta.
-  const enough = wanted > 0 && hits >= wanted && !risk;
+  // Si ya cae todo lo que puede caer, no se pregunta.
+  const enough = wanted > 0 && hits >= wanted;
   if (!ctx.rerolls || enough || hits === ctx.rolls.length) { explode(state, ctx, rng); return finish(state, ctx); }
   state.pending = { kind: 'reroll', options: ['reroll', 'keep'], count: 1, ctx };
-  return ok({ rolls: ctx.rolls, hits: ctx.rolls.filter(r => r >= ctx.accuracy).length, need: ctx.accuracy, killed: [], friendly: [], waiting: true });
+  return ok({ rolls: ctx.rolls, hits: ctx.rolls.filter(r => r >= ctx.accuracy).length, need: ctx.accuracy, killed: [], waiting: true });
 }
 
 export function resolveReroll(state, choice, rng) {
@@ -103,7 +100,7 @@ function finish(state, ctx) {
     // Segador: una vez por golpe, cae otro igual que el primero.
     if (hasSkill(s, 'reaper') && killed.length) killed.push(...kill(state, s, zombiesIn(state, s.zone).filter(z => z.type === killed[0]), 1, ctx.damage));
     if (killed.length && hasSkill(s, 'hitRun')) s.freeStep = true;
-    return ok({ rolls, hits, need: ctx.accuracy, killed, friendly: [] });
+    return ok({ rolls, hits, need: ctx.accuracy, killed });
   }
   // Con la misma prioridad, primero los que este arma puede matar.
   let targets = zombiesIn(state, ctx.zone).sort((a, b) => byPriority(a, b) || (hpOf(a) > ctx.damage) - (hpOf(b) > ctx.damage));
@@ -111,36 +108,7 @@ function finish(state, ctx) {
   // A distancia, sin Puntería, los aciertos no saltan a quien va detrás en la prioridad.
   const killed = kill(state, s, targets, hits, ctx.damage, !ctx.sniper);
   if (killed.length && hasSkill(s, 'hitRun')) s.freeStep = true;
-  const misses = ctx.sniper || hasSkill(s, 'steadyHand') ? 0 : rolls.length - hits;
-  const friends = exposed(state, s.id, ctx.zone);
-  const hurt = { survivorId: s.id, shooter: s.id, zone: ctx.zone, damage: ctx.damage, spared: [] };
-  const friendly = [];
-  if (misses && friends.length > 1) state.pending = { kind: 'friendly', options: friends, count: misses, ctx: hurt };
-  else if (friends.length) for (let i = 0; i < misses && !state.result; i++) stray(state, friends[0], hurt, friendly);
-  return ok({ rolls, hits, need: ctx.accuracy, killed, friendly });
-}
-
-// Un fallo que alcanza a un compañero. Duro ignora 1 herida de ese disparo.
-function stray(state, id, ctx, friendly) {
-  if (id.startsWith('c:')) { loseCompanion(state, id); friendly.push(id); return; }
-  const victim = getSurvivor(state, id);
-  let amount = ctx.damage;
-  if (hasSkill(victim, 'tough') && !ctx.spared.includes(victim.id)) { ctx.spared.push(victim.id); amount--; }
-  if (!amount) return;
-  if (!wound(state, victim, amount)) return;
-  friendly.push(victim.id);
-  state.stats[ctx.shooter].friendly++;
-}
-
-export function resolveFriendly(state, choice) {
-  const p = state.pending;
-  if (p?.kind !== 'friendly' || !p.options.includes(choice)) return false;
-  stray(state, choice, p.ctx, []);
-  if (!--p.count) {
-    state.pending = null;
-    if (p.ctx.car && !state.result) runOver(state, p.ctx, p.ctx.next);
-  }
-  return true;
+  return ok({ rolls, hits, need: ctx.accuracy, killed });
 }
 
 function kill(state, s, targets, hits, damage, absorb = false) {
@@ -220,24 +188,7 @@ export function throwMolotov(state, id, zoneId, rng) {
   const armored = all.filter(z => z.variant === 'armored');
   const targets = armored.length ? armored : all;
   const killed = kill(state, s, targets, targets.length, 99);
-  const friendly = armored.length ? [] : present(state).filter(v => v.zone === zoneId);
-  friendly.forEach(v => wound(state, v, 3));
-  state.stats[s.id].friendly += friendly.length;
-  return ok({ rolls: [], hits: targets.length, killed, friendly: friendly.map(v => v.id) });
-}
-
-// Los fallos de un atropello alcanzan a los peatones como en el fuego amigo: si hay varios, deciden los jugadores.
-function runOver(state, base, queue, friendly = []) {
-  const riding = id => state.cars.some(c => c.riders.includes(id));
-  for (let i = 0; i < queue.length && !state.result; i++) {
-    const { zone, misses } = queue[i];
-    const walkers = present(state).filter(v => v.zone === zone && !riding(v.id));
-    const options = [...walkers.filter(v => !hasSkill(v, 'lowProfile')).map(v => v.id),
-      ...walkers.flatMap(v => companionsOf(state, v.id).map(c => `c:${c.id}`))];
-    const ctx = { ...base, zone, spared: [], next: queue.slice(i + 1) };
-    if (options.length > 1) { state.pending = { kind: 'friendly', options, count: misses, ctx }; return; }
-    for (let miss = 0; options.length && miss < misses && !state.result; miss++) stray(state, options[0], ctx, friendly);
-  }
+  return ok({ rolls: [], hits: targets.length, killed });
 }
 
 export function drive(state, id, path, rng) {
@@ -255,7 +206,7 @@ export function drive(state, id, path, rng) {
   if (s.actionsLeft < 1) return fail('No quedan acciones suficientes.');
   s.actionsLeft--;
   random = rng;
-  const rolls = [], killed = [], friendly = [], missed = [], zones = [], from = car.zone;
+  const rolls = [], killed = [], zones = [], from = car.zone;
   let hits = 0;
   for (const zone of path) {
     car.zone = zone;
@@ -269,8 +220,6 @@ export function drive(state, id, path, rng) {
     const down = kill(state, s, zombiesIn(state, zone).sort((a, b) => (hpOf(a) > CAR_ATTACK.dmg) - (hpOf(b) > CAR_ATTACK.dmg) || byPriority(a, b)), good, CAR_ATTACK.dmg);
     killed.push(...down);
     zones.push({ zone, rolls: thrown, hits: good, killed: down });
-    if (good < CAR_ATTACK.dice) missed.push({ zone, misses: CAR_ATTACK.dice - good });
   }
-  runOver(state, { survivorId: id, shooter: id, damage: CAR_ATTACK.dmg, car: true }, missed, friendly);
-  return ok({ rolls, hits, need: CAR_ATTACK.acc, killed, friendly, zones, from });
+  return ok({ rolls, hits, need: CAR_ATTACK.acc, killed, zones, from });
 }

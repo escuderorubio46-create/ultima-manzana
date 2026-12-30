@@ -122,8 +122,7 @@ function dice(roll) {
     h('div', {}, `${roll.who} · ${roll.weapon}`),
     // El atropello tira por cada zona: los aciertos de una no sirven en la otra.
     roll.zones?.length ? roll.zones.map(z => h('div', { class: 'tramo' }, h('b', {}, label(z.zone)), faces(z.rolls, z.hits), outcome(z, roll.need)))
-      : [faces(roll.rolls, roll.hits), outcome(roll, roll.need)],
-    roll.friendly.length ? h('div', { class: 'bad' }, `¡Herido: ${roll.friendly.join(', ')}!`) : null);
+      : [faces(roll.rolls, roll.hits), outcome(roll, roll.need)]);
 }
 
 export const ping = () => play('mark');
@@ -134,7 +133,7 @@ export function titles(stats) {
     const [id, v] = Object.entries(stats).sort((a, b) => b[1][key] - a[1][key])[0] || [];
     return v?.[key] ? `${label}: ${nameOf(id)} (${v[key]})` : null;
   };
-  return [top('kills', 'Exterminador'), top('searches', 'Rebuscacajones'), top('friendly', 'Peligro para sus amigos')].filter(Boolean);
+  return [top('kills', 'Exterminador'), top('searches', 'Rebuscacajones')].filter(Boolean);
 }
 
 const RECORDS = 'um-records';
@@ -200,12 +199,12 @@ export function endScreen(state, { onLobby, onClose, onNext, onExit, storage }) 
     h('p', {}, won ? `Misión cumplida en ${state.round} rondas.` : `Ha caído ${state.survivors.filter(s => s.wounds >= maxWounds(s.id)).map(s => nameOf(s.id)).join(' y ') || 'un superviviente'} en la ronda ${state.round}.`),
     state.campaign ? h('p', {}, `Campaña, capítulo ${chapter + 1} de ${CAMPAIGN.length}${won && !more ? ': ¡completada!' : ''}`) : null,
     // Cifras de la partida entera.
-    h('div', { class: 'totales' }, [[state.round, 'rondas'], [state.kills, 'zombis caídos'], [rows.reduce((n, r) => n + r.boxes, 0), 'objetivos cogidos'], [rows.reduce((n, r) => n + r.friendly, 0), 'fuego amigo']]
+    h('div', { class: 'totales' }, [[state.round, 'rondas'], [state.kills, 'zombis caídos'], [rows.reduce((n, r) => n + r.boxes, 0), 'objetivos cogidos']]
       .map(([n, t]) => h('span', {}, h('b', {}, String(n)), h('small', {}, t)))),
     h('table', { class: 'marcador' },
-      h('tr', {}, ['Superviviente', 'Bajas', 'Puntos', 'Objetivos', 'Búsquedas', 'Heridas', 'Fuego amigo'].map(t => h('th', {}, t))),
+      h('tr', {}, ['Superviviente', 'Bajas', 'Puntos', 'Objetivos', 'Búsquedas', 'Heridas'].map(t => h('th', {}, t))),
       rows.map(r => h('tr', {}, h('td', {}, icon(r.id, 34), h('span', {}, h('b', {}, nameOf(r.id)), h('small', {}, r.player))),
-        [r.kills, r.xp, r.boxes, r.searches, r.wounds, r.friendly].map(v => h('td', {}, String(v)))))),
+        [r.kills, r.xp, r.boxes, r.searches, r.wounds].map(v => h('td', {}, String(v)))))),
     titles(state.stats || {}).map(t => h('p', { class: 'title-award' }, t)),
     state.side ? h('p', {}, `Objetivo secundario ${state.side.done ? 'cumplido' : 'sin cumplir'}: ${SIDE[state.side.key]}`) : null,
     best ? h('p', {}, `Récord de ${MISSIONS[state.mission].name}: ${best.rounds} rondas`) : null,

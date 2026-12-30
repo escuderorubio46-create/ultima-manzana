@@ -43,13 +43,13 @@ test('conducir 1 zona no ataca; 2 zonas atropella y da los puntos al conductor',
   assert.equal(s.cars[0].zone, '3,0');
   assert.equal(s.noise['3,0'], undefined);
 });
-test('atropello hiere a peatones solo si hay zombis', () => {
+test('el atropello no hiere a los supervivientes a pie', () => {
   const s = withCar();
   get(s, 'bruno').zone = '2,0'; get(s, 'nadia').zone = '1,0';
   zombie(s, 'walker', '2,0');
   act(s, { type: 'board' });
   act(s, { type: 'drive', path: ['1,0', '2,0'] }, [6, 1, 6]);
-  assert.equal(get(s, 'bruno').wounds, 2);
+  assert.equal(get(s, 'bruno').wounds, 0);
   assert.equal(get(s, 'nadia').wounds, 0);
 });
 test('solo el conductor conduce y nunca hacia un edificio', () => {

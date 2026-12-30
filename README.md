@@ -18,7 +18,7 @@ Si alguien se cae, vuelve a entrar con el mismo nombre. El anfitrión puede reto
 ## Reglas en corto
 
 - 3 acciones por superviviente (4 desde nivel amarillo). Salir de una zona cuesta 1 más por cada zombi.
-- Cada dado que iguala la precisión del arma acierta. A distancia: primero gordo o coloso, luego caminante, luego corredor. Los fallos hieren a compañeros y el tirador reparte a quién.
+- Cada dado que iguala la precisión del arma acierta. A distancia: primero gordo o coloso, luego caminante, luego corredor. Vuestras armas y el coche no hieren al equipo.
 - Los zombis van hacia quien ven y hace más ruido.
 - El superviviente con más puntos fija cuántos zombis salen (amarillo 7, naranja 19, rojo 43).
 - Tres heridas eliminan a un superviviente y se pierde la partida.

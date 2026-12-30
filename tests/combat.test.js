@@ -44,13 +44,13 @@ test('prioridad a distancia: robusto, caminante, corredor; puntería elige', () 
   assert.deepEqual(types(t), ['brute']);
   assert.ok(r);
 });
-test('fallos a distancia hieren a compañeros, no al tirador; cuerpo a cuerpo no', () => {
+test('los fallos no hieren a nadie, ni a distancia ni cuerpo a cuerpo', () => {
   const [s] = setup('bruno', ['pistol']);
   s.survivors.forEach(v => { v.zone = '0,0'; });
   getSurvivor(s, 'lola').zone = '1,0';
   zombie(s, 'walker', '1,0');
   ranged(s, 'bruno', 0, '1,0', fixedRng([1]));
-  assert.equal(getSurvivor(s, 'lola').wounds, 1);
+  assert.equal(getSurvivor(s, 'lola').wounds, 0);
   const [t] = setup('bruno', ['bat']);
   zombie(t, 'walker', '0,0');
   melee(t, 'bruno', 0, [], fixedRng([1]));
@@ -97,14 +97,15 @@ test('afortunado repite la tirada si no acierta nada', () => {
   assert.ok(resolveReroll(s, 'reroll', fixedRng([6])));
   assert.equal(s.zombies.length, 0);
 });
-test('cóctel mata todo en la zona y la tercera herida pierde la partida', () => {
+test('cóctel mata todos los zombis de la zona sin herir a los supervivientes', () => {
   const [s, v] = setup('bruno', ['molotov']);
   zombie(s, 'colossus', '1,0'); zombie(s, 'walker', '1,0');
   getSurvivor(s, 'lola').zone = '1,0';
   assert.ok(throwMolotov(s, 'bruno', '1,0').ok);
   assert.equal(s.zombies.length, 0);
   assert.equal(v.xp, 6);
-  assert.equal(s.result, 'lost');
+  assert.equal(getSurvivor(s, 'lola').wounds, 0);
+  assert.equal(s.result, null);
   assert.equal(v.hands.length, 0);
 });
 

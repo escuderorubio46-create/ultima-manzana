@@ -59,16 +59,6 @@ test('tirar cartas es gratis', () => {
   assert.equal(vera(s).actionsLeft, 3);
   assert.equal(vera(s).hands.length, 1);
 });
-test('Duro ignora solo 1 herida del fuego amigo', () => {
-  const s = stateWith({ map: '....' });
-  const bruno = s.survivors[1];
-  bruno.zone = '1,0';
-  bruno.skills.push('tough');
-  vera(s).hands = [card('shotgun')];
-  zombie(s, 'walker', '1,0');
-  assert.ok(act(s, { type: 'ranged', slot: 0, zone: '1,0' }, [1, 6]).ok);
-  assert.equal(s.survivors[1].wounds, 1);
-});
 test('las cajas de armas no dan puntos y el cochazo lleva una', () => {
   const s = stateWith({ map: '....' });
   s.board.zones['0,0'].objective = 'crate';

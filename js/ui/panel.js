@@ -17,7 +17,7 @@ import { odds, oddsText } from './odds.js';
 import { nextTip } from './tips.js';
 import { zombieRecap } from './recap.js';
 import { placements, toReorganize, swapIn, saveLabel, meleeNeedsAim } from './plan.js';
-import { backSlots, hasSkill, companionsOf, exposed } from '../engine/survivor.js';
+import { backSlots, hasSkill, companionsOf } from '../engine/survivor.js';
 
 const def = id => SURVIVORS.find(d => d.id === id);
 const DANGER_NAME = { blue: 'AZUL', yellow: 'AMARILLO', orange: 'NARANJA', red: 'ROJO' };
@@ -115,7 +115,7 @@ const stats = key => {
       w.dual ? h('i', { title: 'Dual: dos iguales en las manos atacan juntas' }, '×2 dual') : null,
       w.noisy ? h('em', {}, 'ruidosa') : null,
       w.ammo ? h('i', { title: w.ammo === 'ammo' ? 'Repite con balas de sobra' : 'Repite con cartuchos de sobra' }, icon(w.ammo, 18), w.ammo === 'ammo' ? 'balas' : 'cartuchos') : null,
-      w.sniper ? h('i', { title: 'Puntería: eliges blanco y no hieres a compañeros' }, 'puntería') : null,
+      w.sniper ? h('i', { title: 'Puntería: eliges blanco' }, 'puntería') : null,
       w.reload ? h('i', { title: 'Se descarga al disparar' }, 'recarga') : null));
 };
 const cardTip = key => {
@@ -160,12 +160,11 @@ function decision({ state, you }, ui, { send, suggest }) {
   const p = state.pending;
   const who = deciderId(state);
   const name = state.players.find(x => x.id === who).name;
-  const title = p.kind === 'reroll' ? `${def(p.ctx.survivorId).name}${p.ctx.held ? ` con ${cardName(p.ctx.held)}` : ''}${p.ctx.zone ? ` a ${label(p.ctx.zone)}` : ''}: [${p.ctx.rolls.join(', ')}], acierta con ${p.ctx.accuracy}+${p.ctx.ranged && !p.ctx.sniper && exposed(state, p.ctx.survivorId, p.ctx.zone).length ? `. Hay compañeros: ${p.ctx.rolls.filter(r => r < p.ctx.accuracy).length} fallo(s) les darían` : ''}`
-    : p.kind === 'friendly' ? `¿A quién alcanza el fallo? (quedan ${p.count})`
+  const title = p.kind === 'reroll' ? `${def(p.ctx.survivorId).name}${p.ctx.held ? ` con ${cardName(p.ctx.held)}` : ''}${p.ctx.zone ? ` a ${label(p.ctx.zone)}` : ''}: [${p.ctx.rolls.join(', ')}], acierta con ${p.ctx.accuracy}+`
     : p.kind === 'wounds' ? `¿Quién recibe la herida? (quedan ${p.count})`
     : p.kind === 'split' ? `¿Dónde va el zombi rezagado? (quedan ${p.count})`
       : `Nueva habilidad para ${def(p.ctx.survivorId).name}`;
-  const text = o => p.kind === 'reroll' ? (o === 'keep' ? 'Quedarme la tirada' : 'Repetir todos los dados') : p.kind === 'wounds' || p.kind === 'friendly' ? def(o.replace('c:', '')).name + (o.startsWith('c:') ? ' (acompañante: perdéis)' : '') : p.kind === 'split' ? label(o) : SKILLS[o];
+  const text = o => p.kind === 'reroll' ? (o === 'keep' ? 'Quedarme la tirada' : 'Repetir todos los dados') : p.kind === 'wounds' ? def(o.replace('c:', '')).name + (o.startsWith('c:') ? ' (acompañante: perdéis)' : '') : p.kind === 'split' ? label(o) : SKILLS[o];
   return h('div', { class: 'box' },
     h('h3', {}, title),
     who === you ? h('div', { class: 'row' }, p.options.map(o => h('button', { title: p.kind === 'skill' ? SKILL_HELP[o] : null, onclick: () => send({ type: 'resolve', choice: o }) }, text(o),

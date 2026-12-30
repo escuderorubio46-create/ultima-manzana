@@ -30,7 +30,7 @@ export function createState({ difficulty, mission, players, seed, board, team = 
     skills: [s.skill], hands: [{ id: `s${i}`, key: gear[i] }], backpack: [], found: [],
     used: {}, searched: false, freeReorg: false, done: false,
   }));
-  state.stats = Object.fromEntries(state.survivors.map(s => [s.id, { kills: 0, friendly: 0, searches: 0, abominations: 0, boxes: 0, wounds: 0 }]));
+  state.stats = Object.fromEntries(state.survivors.map(s => [s.id, { kills: 0, searches: 0, abominations: 0, boxes: 0, wounds: 0 }]));
   state.first = state.turn = players.findIndex(p => p.id === state.survivors.find(v => gear[state.survivors.indexOf(v)] === 'axe').ownerId);
   // En fácil puede no salir ningún coloso: ese objetivo no toca.
   state.side = { key: rng.shuffle(Object.keys(SIDE).filter(k => k !== 'coloso' || difficulty !== 'easy'))[0], done: false };

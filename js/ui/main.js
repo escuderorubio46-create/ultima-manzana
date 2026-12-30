@@ -13,7 +13,6 @@ import { news, show, endScreen, ping, saveRecord } from './fx.js';
 import { keyAction } from './keys.js';
 import { applyTextSize } from './prefs.js';
 import { zombieIntent } from '../engine/zombies.js';
-import { canStray } from '../engine/survivor.js';
 
 const root = document.getElementById('app');
 const notice = document.getElementById('notice');
@@ -128,12 +127,7 @@ function render() {
   let targets = { zones: [], paths: {} };
   const extra = ['ranged', 'use'].includes(ui.mode) ? { slot: ui.slot } : {};
   if (ui.mode && ui.selected) targets = legalTargets(state, you, ui.selected, ui.mode, extra);
-  // Lanzar o disparar donde hay compañeros se confirma: no hay deshacer.
-  const risky = zone => (ui.mode === 'drive' && targets.paths[zone]?.length === 2
-    && targets.paths[zone].some(p => state.zombies.some(q => q.zone === p) && state.survivors.some(s => s.zone === p && !state.cars.some(c => c.riders.includes(s.id)))))
-    || (ui.mode === 'molotov' && state.survivors.some(s => !s.escaped && s.zone === zone))
-    || (ui.mode === 'ranged' && canStray(state, ui.selected, ui.slot, zone));
-  const pick = zone => (!risky(zone) || confirm(ui.mode === 'drive' ? 'Hay compañeros a pie en el camino: puedes herirlos. ¿Conducir?' : ui.mode === 'molotov' ? 'Hay supervivientes en esa zona: morirán. ¿Lanzar?' : 'Hay compañeros en esa zona: los fallos les herirán. ¿Disparar?')) && send({ type: ui.mode, survivorId: ui.selected, zone, path: targets.paths[zone], slot: ui.slot,
+  const pick = zone => send({ type: ui.mode, survivorId: ui.selected, zone, path: targets.paths[zone], slot: ui.slot,
     targetIds: preferred(state, zone, ui.prefer) });
 
   // Posiciones anteriores, para que las fichas se deslicen en lugar de saltar.

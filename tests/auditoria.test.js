@@ -68,26 +68,6 @@ function car() {
   return s;
 }
 
-test('atropello: los jugadores deciden a quién alcanza cada fallo', () => {
-  const s = car();
-  assert.ok(act(s, { type: 'drive', path: ['1,0', '2,0'] }, [6, 1, 1]).ok);
-  assert.equal(s.pending.kind, 'friendly');
-  assert.equal(s.pending.count, 2);
-  assert.deepEqual(s.pending.options, ['bruno', 'nadia']);
-  assert.ok(applyAction(s, 'p1', { type: 'resolve', choice: 'nadia' }, fixedRng([])).ok);
-  assert.equal(get(s, 'nadia').wounds, 2);
-  assert.equal(get(s, 'bruno').wounds, 0);
-});
-
-test('atropello: el acompañante de un peatón también puede recibirlo', () => {
-  const s = car();
-  get(s, 'nadia').zone = '3,0';
-  s.companions = [{ id: 'gael', leader: 'bruno' }];
-  assert.equal(companionsOf(s, 'bruno').length, 1);
-  assert.ok(act(s, { type: 'drive', path: ['1,0', '2,0'] }, [6, 1, 1]).ok);
-  assert.deepEqual(s.pending.options, ['bruno', 'c:gael']);
-});
-
 test('las zonas oscuras no penalizan salvo que se elija la opción', () => {
   for (const [dark, hits] of [[undefined, 1], [true, 0]]) {
     const s = stateWith({ map: '..' });

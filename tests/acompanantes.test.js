@@ -79,30 +79,21 @@ test('Súper fuerza, Maestro de armas, Pistolero y Bárbaro', () => {
   assert.ok(act(b, { type: 'melee', slot: 0 }, [6, 6, 6]).ok);
   assert.equal(b.zombies.length, 0);
 });
-test('A quemarropa dispara en su zona sin fuego amigo; Pulso firme no hiere', () => {
+test('A quemarropa dispara en su zona', () => {
   const s = skilled('....', 'pointBlank');
   vera(s).hands = [card('rifle')];
   zombie(s, 'walker', '0,0');
   assert.ok(act(s, { type: 'ranged', slot: 0, zone: '0,0' }, [6]).ok);
   assert.equal(s.zombies.length, 0);
-  const t = skilled('....', 'steadyHand');
-  vera(t).hands = [card('pistol')];
-  for (const v of t.survivors) v.zone = '1,0';
-  vera(t).zone = '0,0';
-  zombie(t, 'walker', '1,0');
-  assert.ok(act(t, { type: 'ranged', slot: 0, zone: '1,0' }, [1]).ok);
-  assert.equal(t.pending, null);
-  assert.ok(t.survivors.every(v => !v.wounds));
 });
-test('Perfil bajo no recibe disparos; Recarga gratis no se descarga', () => {
+test('Recarga gratis no se descarga', () => {
   const s = skilled('....', 'freeReload');
   vera(s).hands = [card('sawedoff')];
   s.survivors.forEach(v => { v.zone = '3,0'; });
   vera(s).zone = '0,0';
-  s.survivors[1].zone = '1,0'; s.survivors[1].skills = ['lowProfile'];
+  s.survivors[1].zone = '1,0';
   zombie(s, 'walker', '1,0');
   assert.ok(act(s, { type: 'ranged', slot: 0, zone: '1,0' }, [1, 1]).ok);
-  assert.equal(s.survivors[1].wounds, 0);
   assert.ok(!vera(s).hands[0].spent);
 });
 test('Allanar abre sin herramienta ni ruido, con una acción gratis', () => {

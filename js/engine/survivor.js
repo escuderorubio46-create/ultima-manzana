@@ -8,21 +8,9 @@ export const fail = error => ({ ok: false, error });
 export const hasSkill = (s, key) => Boolean(s.skills?.includes(key) || s.extra?.includes(key));
 export const backSlots = s => (hasSkill(s, 'hoard') ? 5 : 3);
 export const companionsOf = (state, id) => (state.companions || []).filter(c => c.leader === id);
-// Quién puede recibir los fallos de un disparo a esa zona.
-export function exposed(state, shooterId, zone) {
-  const there = state.survivors.filter(v => !v.escaped && v.zone === zone);
-  return [...there.filter(v => v.id !== shooterId && !hasSkill(v, 'lowProfile')).map(v => v.id),
-    ...there.flatMap(v => companionsOf(state, v.id).map(c => `c:${c.id}`))];
-}
 export function loseCompanion(state, key) {
   state.lostCompanion = key.slice(2);
   state.result = 'lost';
-}
-// Si ese disparo puede herir a alguien, para avisar antes.
-export function canStray(state, shooterId, slot, zone) {
-  const s = getSurvivor(state, shooterId);
-  const sniper = WEAPONS[s.hands[slot]?.key]?.sniper || hasSkill(s, 'sniper') || (zone === s.zone && hasSkill(s, 'pointBlank'));
-  return !sniper && !hasSkill(s, 'steadyHand') && exposed(state, shooterId, zone).length > 0;
 }
 function lead(state) {
   for (const s of state.survivors) s.extra = companionsOf(state, s.id).map(c => SURVIVORS.find(d => d.id === c.id).skill);
@@ -175,13 +163,14 @@ export function search(state, id, rng) {
   for (let i = 0; police ? kept < draws && i < 60 : i < draws; i++) {
     const card = drawCard(state.decks.equipment, state.decks.equipmentDiscard, rng);
     if (!card) break;
-    found.push(card.key);
     if (card.key === 'aaahh') {
+      found.push(card.key);
       state.decks.equipmentDiscard.push(card);
       scream(state, s.zone);
       break;
     }
     if (police && !WEAPONS[card.key]) { discard(state, [card]); continue; }
+    found.push(card.key);
     stow(s, card);
     kept++;
     // Parejas: de un arma dual se toma también la otra copia del mazo, y se baraja.

@@ -1,4 +1,4 @@
-// Mazo original, balas de sobra, recarga, cajas de armas, repetir tirada y fuego amigo.
+// Mazo original, balas de sobra, recarga, cajas de armas, repetir tirada.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stateWith, card, zombie, fixedRng } from './helpers.js';
@@ -55,18 +55,6 @@ test('los cartuchos no sirven a la pistola; quedarse la tirada la aplica', () =>
   vera(s).skills.push('lucky');
   assert.ok(act(s, { type: 'ranged', slot: 0, zone: '1,0' }, [1]).ok);
   assert.ok(resolve(s, 'keep').ok);
-  assert.equal(s.pending, null);
-});
-test('con dos compañeros en la zona, el jugador reparte el fuego amigo', () => {
-  const s = stateWith({ map: '....' });
-  s.survivors[1].zone = s.survivors[2].zone = '1,0';
-  vera(s).hands = [card('shotgun')];
-  assert.ok(act(s, { type: 'ranged', slot: 0, zone: '1,0' }, [1, 1]).ok);
-  assert.equal(s.pending.kind, 'friendly');
-  assert.ok(resolve(s, 'bruno').ok);
-  assert.ok(resolve(s, 'nadia').ok);
-  assert.equal(s.survivors[1].wounds, 2);
-  assert.equal(s.survivors[2].wounds, 2);
   assert.equal(s.pending, null);
 });
 test('la recortada se descarga al disparar; recargar cuesta 1 acción y al final de ronda es gratis', () => {

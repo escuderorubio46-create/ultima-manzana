@@ -4,13 +4,13 @@ export const SURVIVORS = [
   { id: 'nadia', name: 'Nadia', job: 'acróbata', skill: 'slip', orange: ['jump', 'hitRun'], red: ['freeCombat', 'swordmaster', 'tough'] },
   { id: 'teo', name: 'Teo', job: 'repartidor', skill: 'sprint', orange: ['freeRanged', 'gunslinger'], red: ['diceMelee', 'range', 'ambidextrous'] },
   { id: 'lola', name: 'Lola', job: 'cocinera', skill: 'matched', orange: ['diceMelee', 'holdNose'], red: ['ambidextrous', 'medic', 'hoard'] },
-  { id: 'iker', name: 'Iker', job: 'cazador', skill: 'sniper', orange: ['range', 'pointBlank'], red: ['steadyHand', 'diceRanged', 'sixDie'] },
-  { id: 'sara', name: 'Sara', job: 'enfermera', skill: 'medic', orange: ['lifesaver', 'tough'], red: ['freeCombat', 'regen', 'lowProfile'] },
+  { id: 'iker', name: 'Iker', job: 'cazador', skill: 'sniper', orange: ['range', 'pointBlank'], red: ['freeRanged', 'diceRanged', 'sixDie'] },
+  { id: 'sara', name: 'Sara', job: 'enfermera', skill: 'medic', orange: ['lifesaver', 'tough'], red: ['freeCombat', 'regen', 'plusRanged'] },
   { id: 'omar', name: 'Omar', job: 'taxista', skill: 'range', orange: ['freeMove', 'fullAuto'], red: ['charge', 'lucky', 'homeDefender'] },
   { id: 'pilar', name: 'Pilar', job: 'cerrajera', skill: 'lucky', orange: ['breakIn', 'searchAgain'], red: ['shove', 'jump', 'dualExpert'] },
   { id: 'hugo', name: 'Hugo', job: 'bombero', skill: 'damageMelee', orange: ['charge', 'taunt'], red: ['reaper', 'barbarian', 'superStrength'] },
   // Niños: aguantan 2 heridas y se escabullen una vez por turno.
-  { id: 'gael', name: 'Gael', job: 'niño', kid: true, skill: 'lucky', orange: ['freeMove', 'lowProfile'], red: ['scavenger', 'plusRanged', 'hoard'] },
+  { id: 'gael', name: 'Gael', job: 'niño', kid: true, skill: 'lucky', orange: ['freeMove', 'slip'], red: ['scavenger', 'plusRanged', 'hoard'] },
   { id: 'luna', name: 'Luna', job: 'niña', kid: true, skill: 'sprint', orange: ['searchAgain', 'jump'], red: ['freeReload', 'plusMelee', 'lucky'] },
 ];
 export const maxWounds = id => (SURVIVORS.find(s => s.id === id).kid ? 2 : 3);
@@ -25,7 +25,7 @@ export const SKILLS = {
   plusRanged: '+1 al resultado a distancia', reaper: 'Segador cuerpo a cuerpo', regen: 'Regeneración', searchAgain: 'Búsqueda múltiple', ambidextrous: 'Ambidiestro', medic: 'Médico', shove: 'Empujón',
   jump: 'Salto', charge: 'Carga', stride: 'Zancada',
   scavenger: 'Rastreador (busca en la calle)', hoard: 'Acumulador (+2 en mochila)', superStrength: 'Súper fuerza', swordmaster: 'Maestro de armas',
-  gunslinger: 'Pistolero', barbarian: 'Bárbaro', fullAuto: 'Ráfaga', pointBlank: 'A quemarropa', steadyHand: 'Pulso firme', lowProfile: 'Perfil bajo',
+  gunslinger: 'Pistolero', barbarian: 'Bárbaro', fullAuto: 'Ráfaga', pointBlank: 'A quemarropa',
   freeReload: 'Recarga gratis', homeDefender: 'Defensor del hogar', breakIn: 'Allanar', holdNose: 'Taparse la nariz', hitRun: 'Golpe y fuga',
   dualExpert: 'Experto dual', sixDie: 'Con un 6, +1 dado', taunt: 'Provocar', lifesaver: 'Salvavidas',
 };
@@ -33,7 +33,7 @@ export const SKILLS = {
 export const SKILL_HELP = {
   freeMove: 'Un movimiento sin gastar acción, una vez por turno.', freeSearch: 'Una búsqueda sin gastar acción, una vez por turno.',
   slip: 'Salir de una zona con zombis no cuesta acciones extra.', sprint: 'Una vez por turno, 2 o 3 zonas con una acción.',
-  matched: 'Al encontrar un arma dual te llevas también la pareja.', sniper: 'Eliges blanco a distancia y no hieres a compañeros.',
+  matched: 'Al encontrar un arma dual te llevas también la pareja.', sniper: 'Eliges blanco a distancia.',
   action: 'Una acción más cada turno.', diceMelee: 'Un dado más cuerpo a cuerpo.', diceRanged: 'Un dado más a distancia.',
   range: 'Un punto más de alcance.', damageMelee: 'Un punto más de daño cuerpo a cuerpo.', lucky: 'Puedes repetir los dados una vez más.',
   tough: 'Ignoras la primera herida de cada ataque.', freeCombat: 'Un combate gratis por turno.', freeMelee: 'Un golpe gratis por turno.',
@@ -45,8 +45,8 @@ export const SKILL_HELP = {
   scavenger: 'Puedes buscar también en la calle.', hoard: 'Caben 5 cartas en la mochila.', superStrength: 'Tus armas cuerpo a cuerpo hacen daño 3.',
   swordmaster: 'Dos armas cuerpo a cuerpo iguales cuentan como duales.', gunslinger: 'Dos armas a distancia iguales cuentan como duales.',
   barbarian: 'Cuerpo a cuerpo tiras tantos dados como zombis, si son más que los del arma.', fullAuto: 'A distancia tiras tantos dados como zombis, si son más que los del arma.',
-  pointBlank: 'Disparas en tu propia zona eligiendo blanco, sin herir a nadie.', steadyHand: 'Tus fallos no hieren a compañeros.',
-  lowProfile: 'No te alcanzan los disparos de los compañeros.', freeReload: 'Tus armas nunca quedan descargadas.',
+  pointBlank: 'Disparas en tu propia zona eligiendo blanco.',
+  freeReload: 'Tus armas nunca quedan descargadas.',
   homeDefender: 'Dentro de los edificios ves y disparas en línea recta.', breakIn: 'Abres puertas sin herramienta ni ruido, una gratis por turno.',
   holdNose: 'Robas una carta cuando cae el último zombi de tu zona.', hitRun: 'Tras matar, un paso gratis inmediato.',
   dualExpert: 'Un combate gratis por turno con armas duales.', sixDie: 'Cada 6 da un dado más.',

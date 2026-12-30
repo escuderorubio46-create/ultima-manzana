@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { stateWith, card, zombie, fixedRng } from './helpers.js';
 import { applyAction, settle } from '../js/engine/game.js';
 import { visibleZones } from '../js/engine/vision.js';
-import { exposed } from '../js/engine/survivor.js';
 
 const vera = s => s.survivors[0];
 const act = (s, a, dice = []) => applyAction(s, 'p1', { survivorId: 'vera', ...a }, fixedRng(dice));
@@ -29,17 +28,6 @@ test('el acompañante puede ser herido por los zombis y se pierde', () => {
   assert.deepEqual(s.pending.options, ['vera', 'c:sara']);
   assert.ok(applyAction(s, 'p1', { type: 'resolve', choice: 'c:sara' }, fixedRng([])).ok);
   assert.equal(s.result, 'lost');
-});
-test('el fuego amigo también puede alcanzar al acompañante', () => {
-  const s = skilled('....');
-  vera(s).hands = [card('pistol')];
-  away(s, '3,0');
-  s.survivors[1].zone = '1,0';
-  s.companions = [{ id: 'sara', leader: 'bruno' }];
-  zombie(s, 'walker', '1,0');
-  assert.deepEqual(exposed(s, 'vera', '1,0'), ['bruno', 'c:sara']);
-  assert.ok(act(s, { type: 'ranged', slot: 0, zone: '1,0' }, [1]).ok);
-  assert.deepEqual(s.pending.options, ['bruno', 'c:sara']);
 });
 test('Experto dual mantiene abierto el turno', () => {
   const s = skilled('....', 'dualExpert');

@@ -8,7 +8,7 @@ const TIPS = [
   { key: 'search', when: (s, me) => s.board.zones[me.zone].kind === 'building',
     text: 'Dentro de un edificio puedes Buscar armas y comida, una vez por turno y sin zombis.' },
   { key: 'noise', when: s => s.zombies.length > 0, text: 'Los zombis van a por quien ven; si no ven a nadie, hacia el ruido. Pulsa «Ver rutas».' },
-  { key: 'team', when: s => s.round > 1, text: 'Intercambiad armas en la misma zona y hablad antes de disparar donde haya compañeros.' },
+  { key: 'team', when: s => s.round > 1, text: 'Intercambiad armas cuando estéis en la misma zona.' },
 ];
 
 export function nextTip(state, you, seen) {
