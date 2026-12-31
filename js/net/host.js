@@ -7,11 +7,13 @@ import { CAMPAIGN, SURVIVORS, TEAM_SIZE } from '../engine/content.js';
 import { togglePick, trimPicks, fillPicks } from '../engine/picks.js';
 
 export const PREFIX = 'ultima-manzana-';
+// Súbelo cuando un cambio deje sin sentido las partidas ya guardadas.
+const SAVE_VERSION = 1;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 
 export function createHost({ name, ...options }) {
-  const room = { code: newCode(), players: [{ id: 'p1', name: clean(name) || 'Anfitrión', connected: true }], state: null };
+  const room = { version: SAVE_VERSION, code: newCode(), players: [{ id: 'p1', name: clean(name) || 'Anfitrión', connected: true }], state: null };
   return serve({ ...options, room });
 }
 
@@ -19,6 +21,11 @@ export function resumeHost({ code, storage, ...options }) {
   const raw = storage.getItem(`um-${code}`);
   if (!raw) throw new Error('No hay ninguna partida guardada con ese código.');
   const room = JSON.parse(raw);
+  // Las guardadas antes de numerar versiones son de la 1.
+  room.version ??= 1;
+  if (room.state && room.version !== SAVE_VERSION)
+    throw new Error('Esa partida se guardó con otra versión del juego y no se puede retomar. Crea una sala nueva.');
+  room.version = SAVE_VERSION;
   // Antes de empezar, los ausentes no ocupan sitio.
   if (!room.state) room.players = room.players.slice(0, 1);
   room.players.forEach((p, i) => { p.connected = i === 0; });
@@ -158,7 +165,7 @@ function serve({ peerFactory, storage, room, onState, onError = () => {}, onMark
   // Señalar no es jugar: vale en cualquier momento, como mucho una vez por segundo.
   function mark(playerId, zone) {
     const player = room.players.find(p => p.id === playerId);
-    if (!player || !room.state?.board.zones[zone] || Date.now() - (marked.get(playerId) || 0) < 1000) return;
+    if (!player || !room.state || !Object.hasOwn(room.state.board.zones, zone) || Date.now() - (marked.get(playerId) || 0) < 1000) return;
     marked.set(playerId, Date.now());
     const note = { zone, name: player.name };
     for (const conn of connections.values()) conn.send({ t: 'mark', ...note });

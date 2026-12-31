@@ -106,7 +106,7 @@ test('anfitrión reanudado conserva la decisión pendiente', async () => {
   let view;
   resumeHost({ peerFactory: network(), storage, code: host.code, onState: v => { view = v; } });
   assert.equal(view.state.pending.kind, 'wounds');
-  assert.equal(view.state.players[1].connected, false);
+  assert.equal(view.state.players.find(p => p.id === 'p2').connected, false);
 });
 test('mensaje mal formado se ignora', async () => {
   const { host, peerFactory } = await room();

@@ -95,9 +95,9 @@ export function openDoor(state, id, targetZoneId) {
   return ok({ openedRoom: room });
 }
 
-// El equipo inicial y las armas especiales no vuelven al mazo.
+// El equipo inicial (s), lo heredado en campaña (k) y las armas especiales no vuelven al mazo.
 export function discard(state, cards) {
-  state.decks.equipmentDiscard.push(...cards.filter(c => !/^s\d/.test(c.id) && !EPIC.includes(c.key)));
+  state.decks.equipmentDiscard.push(...cards.filter(c => !/^[sk]\d/.test(c.id) && !EPIC.includes(c.key)));
 }
 
 // Un ¡Aaahh! trae un caminante; sin miniaturas, los que hay se activan.

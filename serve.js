@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 createServer(async (req, res) => {
-  const path = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
   try {
+    const path = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
     if (!path.startsWith(root) || path.includes(`${sep}.`)) throw new Error('fuera');
     const file = path.endsWith(sep) ? join(path, 'index.html') : path;
     const body = await readFile(file);
